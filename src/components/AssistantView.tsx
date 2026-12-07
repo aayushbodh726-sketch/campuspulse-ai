@@ -2,37 +2,38 @@ import React, { useState, useRef, useEffect } from 'react';
 import {
   Sparkles,
   Send,
-  HelpCircle,
   Shield,
-  Clock,
-  BookOpen,
-  Info,
-  CheckCircle,
   AlertCircle,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { assistantApi } from '../api/endpoints';
+import { ApiError } from '../api/client';
+import { AssistantConversationTurn, CampusFaq } from '../types';
 
 interface Message {
   id: string;
   sender: 'assistant' | 'user';
   text: string;
   timestamp: string;
+  groundedSources?: string[];
 }
 
 export const AssistantView: React.FC = () => {
-  const { faqs, tickets, categories, departments } = useApp();
+  const { faqs: fallbackFaqs } = useApp();
 
   const [messages, setMessages] = useState<Message[]>([
     {
       id: 'msg-welcome',
       sender: 'assistant',
-      text: "Hello! I am CampusPulse AI, your smart campus service guide. I can help you report issues accurately, explain how priorities and SLA deadlines are calculated, and show how tickets route to departments. How can I help you today?",
+      text: "Hello! I am CampusPulse AI, your smart campus service guide. I can help you report issues accurately, explain how priorities and SLA deadlines are calculated, and answer questions grounded in your authorized tickets and university FAQs. How can I help you today?",
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     },
   ]);
 
+  const [verifiedFaqs, setVerifiedFaqs] = useState<CampusFaq[]>(fallbackFaqs);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
+  const [apiError, setApiError] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const scrollToBottom = () => {
@@ -43,62 +44,34 @@ export const AssistantView: React.FC = () => {
     scrollToBottom();
   }, [messages, isTyping]);
 
-  const findGroundedAnswer = (questionText: string): string => {
-    const qLower = questionText.toLowerCase();
+  useEffect(() => {
+    let cancelled = false;
+    assistantApi
+      .listFaqs()
+      .then((serverFaqs) => {
+        if (!cancelled && serverFaqs.length > 0) {
+          setVerifiedFaqs(serverFaqs);
+        }
+      })
+      .catch(() => {
+        // Keep context FAQ list for quick suggestion prompts if FAQ fetch fails
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-    // Check against verified FAQs
-    for (const faq of faqs) {
-      const fLower = faq.question.toLowerCase();
-      if (
-        qLower.includes(fLower) ||
-        fLower.includes(qLower) ||
-        (qLower.includes('how') && qLower.includes('report') && fLower.includes('report')) ||
-        (qLower.includes('detail') && fLower.includes('detail')) ||
-        (qLower.includes('priority') && fLower.includes('priority')) ||
-        (qLower.includes('progress') && fLower.includes('progress')) ||
-        (qLower.includes('recurring') && fLower.includes('recurring')) ||
-        (qLower.includes('department') && fLower.includes('department'))
-      ) {
-        return faq.answer;
-      }
-    }
-
-    if (qLower.includes('status') || qLower.includes('sla') || qLower.includes('deadline')) {
-      return "Ticket resolution targets are determined by priority: Critical tickets have a 4-hour target SLA; High priority has 24 hours; Medium priority has 72 hours; and Low priority has 120 hours. When a ticket is updated to Resolved or Closed, its completion timestamp is audited.";
-    }
-
-    if (qLower.includes('safety') || qLower.includes('danger') || qLower.includes('emergency')) {
-      return "Important: For immediate physical danger, medical emergencies, or live security threats, please contact campus security or local emergency services directly. CampusPulse is designed for operational and facility tracking.";
-    }
-
-    if (qLower.includes('department') || qLower.includes('it') || qLower.includes('wifi') || qLower.includes('wifi')) {
-      return `Our campus has 4 active service departments:
-1. IT Services: Handles Wi-Fi, lab equipment, and networking.
-2. Facilities & Maintenance: Handles classroom projectors, electricity, hostel plumbing, and buildings.
-3. Housekeeping: Handles cleaning, waste management, and sanitation.
-4. Campus Administration: Handles general student services and campus safety.`;
-    }
-
-    if (qLower.includes('open') || qLower.includes('count') || qLower.includes('tickets')) {
-      const open = tickets.filter(
-        (t) => t.status !== 'RESOLVED' && t.status !== 'CLOSED' && t.status !== 'CANCELLED'
-      ).length;
-      return `There are currently ${open} active open tickets being processed across campus departments. You can view them anytime in the "My tickets" tab.`;
-    }
-
-    // Default grounded guidance response
-    return `CampusPulse AI operates on explainable campus policy rules. You can submit reports via the "Report an issue" tab, where your category, urgency, and student impact will determine priority and route to the correct team.
-
-If you have specific questions about ticket status or campus facilities, try asking:
-• "How do I report a campus issue?"
-• "How is ticket priority calculated?"
-• "What does in progress mean?"
-• "What departments handle which issues?"`;
-  };
-
-  const handleSend = (textToSend?: string) => {
+  const handleSend = async (textToSend?: string) => {
     const query = (textToSend || input).trim();
-    if (!query) return;
+    if (!query || isTyping) return;
+
+    const historyToSend: AssistantConversationTurn[] = messages
+      .filter((m) => m.id !== 'msg-welcome')
+      .slice(-8)
+      .map((m) => ({
+        role: m.sender,
+        text: m.text.slice(0, 1000),
+      }));
 
     const userMsg: Message = {
       id: 'msg-' + Date.now(),
@@ -109,30 +82,41 @@ If you have specific questions about ticket status or campus facilities, try ask
 
     setMessages((prev) => [...prev, userMsg]);
     setInput('');
+    setApiError(null);
     setIsTyping(true);
 
-    // Provide grounded response with natural typing delay
-    setTimeout(() => {
-      const answer = findGroundedAnswer(query);
+    try {
+      const response = await assistantApi.ask(query, historyToSend);
       const assistantMsg: Message = {
         id: 'msg-' + (Date.now() + 1),
         sender: 'assistant',
-        text: answer,
+        text: response.answer,
         timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        groundedSources: response.groundedSources,
       };
       setMessages((prev) => [...prev, assistantMsg]);
+    } catch (err) {
+      const message =
+        err instanceof ApiError
+          ? err.message
+          : 'Unable to reach CampusPulse AI right now. Please try again shortly.';
+      setApiError(message);
+    } finally {
       setIsTyping(false);
-    }, 450);
+    }
   };
 
-  const suggestions = [
-    'How do I report a campus issue?',
-    'What details should I include in a report?',
-    'How is ticket priority calculated?',
-    'What does "in progress" mean?',
-    'What departments handle which issues?',
-    'How does recurring pattern detection work?',
-  ];
+  const suggestions =
+    verifiedFaqs.length > 0
+      ? verifiedFaqs.slice(0, 6).map((faq) => faq.question)
+      : [
+          'How do I report a campus issue?',
+          'What details should I include in a report?',
+          'How is ticket priority calculated?',
+          'What does "in progress" mean?',
+          'What departments handle which issues?',
+          'How does recurring pattern detection work?',
+        ];
 
   return (
     <div className="space-y-6">
@@ -188,6 +172,12 @@ If you have specific questions about ticket status or campus facilities, try ask
                     >
                       {m.text}
                     </div>
+
+                    {isAssistant && m.groundedSources && m.groundedSources.length > 0 && (
+                      <div className="mt-1 px-1 text-[10px] text-slate-400 text-left">
+                        Grounded in: {m.groundedSources.join(' · ')}
+                      </div>
+                    )}
                   </div>
                 </div>
               );
@@ -203,6 +193,16 @@ If you have specific questions about ticket status or campus facilities, try ask
                   <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse delay-150"></span>
                   <span className="w-1.5 h-1.5 rounded-full bg-blue-500 animate-pulse delay-300"></span>
                   <span className="ml-1 text-slate-500 font-medium">Formulating grounded response…</span>
+                </div>
+              </div>
+            )}
+
+            {apiError && (
+              <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                <div className="flex-1">
+                  <p className="font-bold">Assistant request could not be completed</p>
+                  <p className="mt-0.5 text-rose-700">{apiError}</p>
                 </div>
               </div>
             )}
@@ -223,12 +223,13 @@ If you have specific questions about ticket status or campus facilities, try ask
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
+                maxLength={1000}
                 placeholder="Ask how to report an issue, SLA targets, priority rules…"
                 className="flex-1 px-4 py-2.5 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm font-medium text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
               />
               <button
                 type="submit"
-                disabled={!input.trim() || isTyping}
+                disabled={input.trim().length < 2 || isTyping}
                 className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold text-xs sm:text-sm shadow-sm transition-all cursor-pointer flex items-center gap-1.5"
               >
                 <span>Send</span>
@@ -254,8 +255,9 @@ If you have specific questions about ticket status or campus facilities, try ask
                 <button
                   key={idx}
                   type="button"
+                  disabled={isTyping}
                   onClick={() => handleSend(s)}
-                  className="w-full text-left p-2.5 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-blue-50/70 hover:border-blue-200 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
+                  className="w-full text-left p-2.5 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-blue-50/70 hover:border-blue-200 disabled:opacity-60 text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
                 >
                   {s}
                 </button>
@@ -269,7 +271,7 @@ If you have specific questions about ticket status or campus facilities, try ask
               <span>Grounded Knowledge</span>
             </div>
             <p className="text-[11px] text-amber-800/90 leading-relaxed">
-              CampusPulse AI adheres to explainable university rules and never hallucinates policy or demands private credentials.
+              CampusPulse AI adheres to explainable university rules, respects your role-scoped ticket access, and never performs unconfirmed account or ticket changes.
             </p>
           </div>
         </div>

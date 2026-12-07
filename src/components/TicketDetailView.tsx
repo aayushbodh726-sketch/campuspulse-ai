@@ -1,23 +1,20 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
-  Clock,
-  MapPin,
-  Building,
-  User,
-  Shield,
   CheckCircle2,
   AlertTriangle,
   History,
-  Send,
-  Calendar,
-  Layers,
-  Sparkles,
+  Loader2,
+  MessageSquarePlus,
+  UserPlus,
+  AlertCircle,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { ticketsApi } from '../api/endpoints';
+import { ApiError } from '../api/client';
 import {
-  getAllowedTransitions,
-  getDeadlineHours,
+  getAllowedTransitionsForRole,
   getPriorityBadgeClass,
   getStatusBadgeClass,
   IMPACT_LABELS,
@@ -25,34 +22,79 @@ import {
   STATUS_LABELS,
   URGENCY_LABELS,
 } from '../services/ticketPolicy';
-import { TicketStatus } from '../types';
+import { AppUser, CampusTicket, TicketStatus } from '../types';
 
 export const TicketDetailView: React.FC = () => {
-  const {
-    currentUser,
-    tickets,
-    ticketHistories,
-    categories,
-    departments,
-    selectedTicketId,
-    setActiveTab,
-    updateTicketStatus,
-  } = useApp();
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const { currentUser, showFlash, refreshSummary } = useApp();
 
-  const ticket = tickets.find((t) => t.id === selectedTicketId);
+  const [ticket, setTicket] = useState<CampusTicket | null>(null);
+  const [assignableStaff, setAssignableStaff] = useState<AppUser[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
   const [nextStatus, setNextStatus] = useState<TicketStatus | ''>('');
   const [updateNote, setUpdateNote] = useState('');
+  const [selectedStaffId, setSelectedStaffId] = useState('');
+  const [commentText, setCommentText] = useState('');
+  const [savingAction, setSavingAction] = useState(false);
 
-  if (!ticket) {
+  const loadTicket = useCallback(async () => {
+    if (!id) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await ticketsApi.getById(id);
+      setTicket(data);
+      setSelectedStaffId(data.assignedStaffId || '');
+
+      if (currentUser && (currentUser.role === 'STAFF' || currentUser.role === 'ADMIN')) {
+        try {
+          const staffList = await ticketsApi.listAssignableStaff(data.departmentId);
+          setAssignableStaff(staffList);
+        } catch {
+          setAssignableStaff([]);
+        }
+      }
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : 'Unable to load ticket details.'
+      );
+      setTicket(null);
+    } finally {
+      setLoading(false);
+    }
+  }, [id, currentUser]);
+
+  useEffect(() => {
+    loadTicket();
+  }, [loadTicket]);
+
+  if (!currentUser) return null;
+
+  if (loading) {
     return (
-      <div className="text-center py-20 bg-white rounded-2xl border border-slate-200">
-        <h3 className="font-bold text-slate-800 text-lg">Ticket Not Found</h3>
+      <div className="py-24 flex items-center justify-center gap-2 text-xs text-slate-400">
+        <Loader2 className="w-5 h-5 animate-spin text-blue-600" />
+        <span>Loading ticket timeline…</span>
+      </div>
+    );
+  }
+
+  if (error || !ticket) {
+    return (
+      <div className="text-center py-20 bg-white rounded-2xl border border-slate-200 max-w-2xl mx-auto px-4">
+        <AlertCircle className="w-8 h-8 text-rose-500 mx-auto mb-3" />
+        <h3 className="font-bold text-slate-800 text-lg">Ticket Unavailable</h3>
         <p className="text-xs text-slate-500 mt-1 mb-4">
-          The requested ticket does not exist or was removed.
+          {error || 'The requested ticket does not exist or you do not have access to it.'}
         </p>
         <button
-          onClick={() => setActiveTab('tickets')}
-          className="px-4 py-2 rounded-xl bg-blue-600 text-white font-bold text-xs"
+          onClick={() => navigate('/tickets')}
+          className="px-4 py-2 rounded-xl bg-blue-600 text-white font-bold text-xs cursor-pointer"
         >
           Back to tickets
         </button>
@@ -60,47 +102,72 @@ export const TicketDetailView: React.FC = () => {
     );
   }
 
-  const category = categories.find((c) => c.id === ticket.categoryId);
-  const department = departments.find((d) => d.id === ticket.departmentId);
-  const histories = ticketHistories
-    .filter((h) => h.ticketId === ticket.id)
-    .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
+  const allowedStatuses = getAllowedTransitionsForRole(ticket.status, currentUser.role);
+  const canAssign = currentUser.role === 'STAFF' || currentUser.role === 'ADMIN';
+  const canComment = ticket.status !== 'CANCELLED';
 
-  const allowedStatuses = getAllowedTransitions(ticket.status);
-
-  // Can the current user update this ticket?
-  const canUpdate =
-    currentUser.role === 'ADMIN' ||
-    (currentUser.role === 'STAFF' &&
-      (ticket.departmentId === currentUser.departmentId ||
-        ticket.assignedStaffId === currentUser.id)) ||
-    (currentUser.role === 'STUDENT' &&
-      ticket.requesterId === currentUser.id &&
-      (ticket.status === 'RESOLVED' || ticket.status === 'CLOSED'));
-
-  const handleStatusUpdate = (e: React.FormEvent) => {
+  const handleStatusUpdate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!nextStatus) return;
 
-    const success = updateTicketStatus(ticket.id, nextStatus as TicketStatus, updateNote);
-    if (success) {
+    setSavingAction(true);
+    try {
+      const updated = await ticketsApi.updateStatus(ticket.id, nextStatus, updateNote);
+      setTicket(updated);
       setNextStatus('');
       setUpdateNote('');
+      await refreshSummary();
+      showFlash('success', `Status updated to ${STATUS_LABELS[updated.status]}.`);
+    } catch (err) {
+      showFlash('error', err instanceof ApiError ? err.message : 'Unable to update ticket status.');
+    } finally {
+      setSavingAction(false);
     }
   };
 
-  const isOverdue =
-    ticket.status !== 'RESOLVED' &&
-    ticket.status !== 'CLOSED' &&
-    ticket.status !== 'CANCELLED' &&
-    new Date(ticket.resolutionDeadline).getTime() < Date.now();
+  const handleAssignStaff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedStaffId) return;
+
+    setSavingAction(true);
+    try {
+      const updated = await ticketsApi.assignStaff(ticket.id, selectedStaffId);
+      setTicket(updated);
+      await refreshSummary();
+      showFlash(
+        'success',
+        `Ticket assigned to ${updated.assignedStaffName || 'selected staff'}.`
+      );
+    } catch (err) {
+      showFlash('error', err instanceof ApiError ? err.message : 'Unable to assign staff member.');
+    } finally {
+      setSavingAction(false);
+    }
+  };
+
+  const handleAddComment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (commentText.trim().length < 2) return;
+
+    setSavingAction(true);
+    try {
+      const updated = await ticketsApi.addComment(ticket.id, commentText.trim());
+      setTicket(updated);
+      setCommentText('');
+      showFlash('success', 'Comment posted to ticket timeline.');
+    } catch (err) {
+      showFlash('error', err instanceof ApiError ? err.message : 'Unable to add comment.');
+    } finally {
+      setSavingAction(false);
+    }
+  };
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
       {/* Top Bar Navigation */}
       <div className="flex items-center justify-between">
         <button
-          onClick={() => setActiveTab('tickets')}
+          onClick={() => navigate('/tickets')}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
@@ -111,9 +178,9 @@ export const TicketDetailView: React.FC = () => {
           <span className="text-[11px] font-mono font-bold text-slate-500 bg-slate-100 px-2.5 py-1 rounded-lg">
             {ticket.ticketNumber}
           </span>
-          {ticket.isDemo && (
+          {ticket.demo && (
             <span className="text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
-              Demo Seed Record
+              Demo Record
             </span>
           )}
         </div>
@@ -136,7 +203,7 @@ export const TicketDetailView: React.FC = () => {
           >
             {PRIORITY_LABELS[ticket.priority]} Priority
           </span>
-          {isOverdue && (
+          {ticket.overdue && (
             <span className="text-xs px-2.5 py-0.5 rounded-full border bg-rose-100 text-rose-700 border-rose-300 font-bold flex items-center gap-1">
               <AlertTriangle className="w-3.5 h-3.5" />
               SLA Overdue
@@ -175,9 +242,7 @@ export const TicketDetailView: React.FC = () => {
             <span className="block text-[10px] uppercase tracking-wider font-bold text-slate-400">
               Category
             </span>
-            <span className="font-bold text-slate-800 mt-0.5 block">
-              {category?.name || 'General'}
-            </span>
+            <span className="font-bold text-slate-800 mt-0.5 block">{ticket.categoryName}</span>
           </div>
 
           <div>
@@ -193,9 +258,7 @@ export const TicketDetailView: React.FC = () => {
             <span className="block text-[10px] uppercase tracking-wider font-bold text-slate-400">
               Assigned Department
             </span>
-            <span className="font-bold text-slate-800 mt-0.5 block">
-              {department?.name || 'Administration'}
-            </span>
+            <span className="font-bold text-slate-800 mt-0.5 block">{ticket.departmentName}</span>
           </div>
 
           <div>
@@ -234,9 +297,7 @@ export const TicketDetailView: React.FC = () => {
             <span className="block text-[10px] uppercase tracking-wider font-bold text-slate-400">
               Reported By
             </span>
-            <span className="font-bold text-slate-800 mt-0.5 block">
-              {ticket.requesterName}
-            </span>
+            <span className="font-bold text-slate-800 mt-0.5 block">{ticket.requesterName}</span>
           </div>
 
           <div>
@@ -250,70 +311,141 @@ export const TicketDetailView: React.FC = () => {
         </div>
       </div>
 
-      {/* Two Columns: Timeline & Status Update */}
+      {/* Two Columns: Timeline & Actions */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Activity Timeline */}
-        <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs">
-          <div className="flex items-center gap-2 mb-6 pb-3 border-b border-slate-100">
-            <History className="w-4 h-4 text-blue-600" />
-            <h3 className="font-display font-extrabold text-lg text-slate-800">
-              Activity & Audit Timeline
-            </h3>
-          </div>
-
-          <div className="relative pl-6 space-y-6 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
-            {histories.map((item, idx) => (
-              <div key={item.id} className="relative">
-                <div className="absolute -left-6 top-1 w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center text-[10px] font-bold shadow-xs">
-                  •
-                </div>
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap text-xs">
-                    <span className="font-bold text-slate-800">
-                      {item.userDisplayName} ({item.userRole})
-                    </span>
-                    <span className="text-slate-400">changed status to</span>
-                    <span
-                      className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${getStatusBadgeClass(
-                        item.toStatus
-                      )}`}
-                    >
-                      {STATUS_LABELS[item.toStatus]}
-                    </span>
-                    <span className="text-[11px] text-slate-400 ml-auto">
-                      {new Date(item.createdAt).toLocaleDateString(undefined, {
-                        month: 'short',
-                        day: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })}
-                    </span>
-                  </div>
-                  {item.note && (
-                    <p className="text-xs text-slate-600 mt-1.5 p-2.5 rounded-lg bg-slate-50 border border-slate-100 leading-relaxed">
-                      {item.note}
-                    </p>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Update Status Panel */}
-        <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs flex flex-col justify-between">
+        {/* Activity Timeline & Comment Box */}
+        <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs space-y-6">
           <div>
-            <div className="pb-3 border-b border-slate-100 mb-4">
-              <h3 className="font-display font-extrabold text-base text-slate-800">
-                Update Ticket Status
+            <div className="flex items-center gap-2 mb-6 pb-3 border-b border-slate-100">
+              <History className="w-4 h-4 text-blue-600" />
+              <h3 className="font-display font-extrabold text-lg text-slate-800">
+                Activity & Audit Timeline
               </h3>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Authorized role transitions according to campus SLA rules.
-              </p>
             </div>
 
-            {canUpdate ? (
-              allowedStatuses.length > 0 ? (
+            <div className="relative pl-6 space-y-6 before:absolute before:left-2.5 before:top-2 before:bottom-2 before:w-0.5 before:bg-slate-200">
+              {ticket.history.map((item) => {
+                const isCommentOnly =
+                  item.previousStatus !== null && item.previousStatus === item.newStatus;
+                return (
+                  <div key={item.id} className="relative">
+                    <div className="absolute -left-6 top-1 w-5 h-5 rounded-full bg-blue-600 text-white flex items-center justify-center text-[10px] font-bold shadow-xs">
+                      •
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap text-xs">
+                        <span className="font-bold text-slate-800">
+                          {item.actorName} ({item.actorRole})
+                        </span>
+                        <span className="text-slate-400">
+                          {isCommentOnly ? 'commented' : 'updated status to'}
+                        </span>
+                        {!isCommentOnly && (
+                          <span
+                            className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${getStatusBadgeClass(
+                              item.newStatus
+                            )}`}
+                          >
+                            {STATUS_LABELS[item.newStatus]}
+                          </span>
+                        )}
+                        <span className="text-[11px] text-slate-400 ml-auto">
+                          {new Date(item.createdAt).toLocaleDateString(undefined, {
+                            month: 'short',
+                            day: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      </div>
+                      {item.note && (
+                        <p className="text-xs text-slate-600 mt-1.5 p-2.5 rounded-lg bg-slate-50 border border-slate-100 leading-relaxed">
+                          {item.note}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {canComment && (
+            <form onSubmit={handleAddComment} className="pt-4 border-t border-slate-100 space-y-2.5">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
+                Add Follow-up Comment
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={commentText}
+                  onChange={(e) => setCommentText(e.target.value)}
+                  placeholder="Share additional context or follow-up update…"
+                  className="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                />
+                <button
+                  type="submit"
+                  disabled={savingAction || commentText.trim().length < 2}
+                  className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 disabled:opacity-50 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+                >
+                  <MessageSquarePlus className="w-3.5 h-3.5" />
+                  <span>Post Comment</span>
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+
+        {/* Right Panel: Status Update & Assignment */}
+        <div className="space-y-6">
+          {canAssign && assignableStaff.length > 0 && (
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs">
+              <div className="pb-3 border-b border-slate-100 mb-4">
+                <h3 className="font-display font-extrabold text-base text-slate-800">
+                  Assign Technician
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Assign an active staff member from {ticket.departmentName}.
+                </p>
+              </div>
+              <form onSubmit={handleAssignStaff} className="space-y-3">
+                <select
+                  value={selectedStaffId}
+                  onChange={(e) => setSelectedStaffId(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+                >
+                  <option value="">Select staff member…</option>
+                  {assignableStaff.map((staff) => (
+                    <option key={staff.id} value={staff.id}>
+                      {staff.fullName} ({staff.role})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="submit"
+                  disabled={savingAction || !selectedStaffId}
+                  className="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-900 disabled:opacity-50 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <UserPlus className="w-3.5 h-3.5" />
+                  <span>Assign Staff</span>
+                </button>
+              </form>
+            </div>
+          )}
+
+          {/* Update Status Panel */}
+          <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs flex flex-col justify-between">
+            <div>
+              <div className="pb-3 border-b border-slate-100 mb-4">
+                <h3 className="font-display font-extrabold text-base text-slate-800">
+                  Update Ticket Status
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Authorized role transitions according to campus SLA rules.
+                </p>
+              </div>
+
+              {allowedStatuses.length > 0 ? (
                 <form onSubmit={handleStatusUpdate} className="space-y-4">
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
@@ -349,7 +481,7 @@ export const TicketDetailView: React.FC = () => {
 
                   <button
                     type="submit"
-                    disabled={!nextStatus}
+                    disabled={savingAction || !nextStatus}
                     className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold text-xs shadow-sm transition-all cursor-pointer flex items-center justify-center gap-1.5"
                   >
                     <CheckCircle2 className="w-4 h-4" />
@@ -358,21 +490,16 @@ export const TicketDetailView: React.FC = () => {
                 </form>
               ) : (
                 <div className="p-4 rounded-xl bg-slate-50 text-center text-xs text-slate-500">
-                  This ticket has reached its terminal status ({STATUS_LABELS[ticket.status]}). No further transitions are available.
+                  {ticket.status === 'CANCELLED'
+                    ? 'This ticket is cancelled and no further transitions are available.'
+                    : `No status transitions are available for your role while the ticket is ${STATUS_LABELS[ticket.status]}.`}
                 </div>
-              )
-            ) : (
-              <div className="p-4 rounded-xl bg-amber-50/80 border border-amber-200 text-amber-900 text-xs">
-                <p className="font-bold mb-1">Role restriction</p>
-                <p className="text-[11px] text-amber-800 leading-relaxed">
-                  Only assigned staff or administrators can update ticket status. Use the simulation switch in the topbar to test as <strong>IT Staff</strong> or <strong>Admin</strong>.
-                </p>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
 
-          <div className="mt-6 pt-4 border-t border-slate-100 text-[11px] text-slate-400">
-            Every update is recorded with user identity and timestamp.
+            <div className="mt-6 pt-4 border-t border-slate-100 text-[11px] text-slate-400">
+              Every update is recorded with user identity and timestamp.
+            </div>
           </div>
         </div>
       </div>

@@ -1,20 +1,20 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft,
   Send,
   Sparkles,
-  ShieldAlert,
   Building,
   MapPin,
   Clock,
-  Users,
   AlertCircle,
-  CheckCircle,
+  Loader2,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { ticketsApi } from '../api/endpoints';
+import { ApiError } from '../api/client';
 import { TicketImpact, TicketUrgency } from '../types';
 import {
-  calculateDeadline,
   getDeadlineHours,
   getPriorityBadgeClass,
   IMPACT_LABELS,
@@ -35,7 +35,8 @@ const COMMON_LOCATIONS = [
 ];
 
 export const NewTicketView: React.FC = () => {
-  const { categories, departments, createTicket, setActiveTab, setSelectedTicketId } = useApp();
+  const { categories, departments, showFlash, refreshSummary } = useApp();
+  const navigate = useNavigate();
 
   const [categoryId, setCategoryId] = useState<string>(categories[0]?.id || '');
   const [location, setLocation] = useState<string>('');
@@ -44,11 +45,18 @@ export const NewTicketView: React.FC = () => {
   const [impact, setImpact] = useState<TicketImpact>('MANY');
   const [urgency, setUrgency] = useState<TicketUrgency>('SOON');
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!categoryId && categories.length > 0) {
+      setCategoryId(categories[0].id);
+    }
+  }, [categories, categoryId]);
 
   const selectedCategory = categories.find((c) => c.id === categoryId) || categories[0];
   const assignedDept = departments.find((d) => d.id === selectedCategory?.departmentId);
 
-  // Live priority & SLA calculation based on TicketPolicy rules
   const currentSuggestedPriority = selectedCategory
     ? suggestPriority(selectedCategory.slug, impact, urgency)
     : 'MEDIUM';
@@ -56,10 +64,13 @@ export const NewTicketView: React.FC = () => {
 
   const validate = () => {
     const err: Record<string, string> = {};
+    if (!selectedCategory) {
+      err.categoryId = 'Please wait for categories to load or choose a category.';
+    }
     if (!title.trim() || title.trim().length < 5) {
       err.title = 'Title must be at least 5 characters long.';
     }
-    if (!location.trim()) {
+    if (!location.trim() || location.trim().length < 2) {
       err.location = 'Please specify where this issue is located on campus.';
     }
     if (!description.trim() || description.trim().length < 15) {
@@ -69,21 +80,39 @@ export const NewTicketView: React.FC = () => {
     return Object.keys(err).length === 0;
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!validate()) return;
+    setSubmitError(null);
+    if (!validate() || !selectedCategory) return;
 
-    const newTicket = createTicket({
-      categoryId: selectedCategory.id,
-      location: location.trim(),
-      title: title.trim(),
-      description: description.trim(),
-      impact,
-      urgency,
-    });
-
-    setSelectedTicketId(newTicket.id);
-    setActiveTab('ticket-detail');
+    setSubmitting(true);
+    try {
+      const created = await ticketsApi.create({
+        categoryId: selectedCategory.id,
+        location: location.trim(),
+        title: title.trim(),
+        description: description.trim(),
+        impact,
+        urgency,
+      });
+      await refreshSummary();
+      showFlash(
+        'success',
+        `Ticket ${created.ticketNumber} submitted! Priority: ${created.priority}.`
+      );
+      navigate(`/tickets/${created.id}`);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setSubmitError(err.message);
+        if (err.validationErrors) {
+          setErrors((prev) => ({ ...prev, ...err.validationErrors }));
+        }
+      } else {
+        setSubmitError('Failed to submit ticket. Please try again.');
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -100,13 +129,20 @@ export const NewTicketView: React.FC = () => {
           </p>
         </div>
         <button
-          onClick={() => setActiveTab('overview')}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors"
+          onClick={() => navigate('/overview')}
+          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Cancel</span>
         </button>
       </div>
+
+      {submitError && (
+        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+          <span>{submitError}</span>
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} className="space-y-6">
         <div className="bg-white rounded-2xl border border-slate-200/80 p-6 sm:p-7 shadow-xs space-y-6">
@@ -117,16 +153,21 @@ export const NewTicketView: React.FC = () => {
                 Issue Category <span className="text-rose-500">*</span>
               </label>
               <select
-                value={categoryId}
+                value={selectedCategory?.id || ''}
                 onChange={(e) => setCategoryId(e.target.value)}
+                disabled={categories.length === 0}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
               >
+                {categories.length === 0 && <option value="">Loading categories…</option>}
                 {categories.map((cat) => (
                   <option key={cat.id} value={cat.id}>
                     {cat.name}
                   </option>
                 ))}
               </select>
+              {errors.categoryId && (
+                <p className="text-xs text-rose-600 mt-1 font-medium">{errors.categoryId}</p>
+              )}
             </div>
 
             <div>
@@ -135,7 +176,9 @@ export const NewTicketView: React.FC = () => {
               </label>
               <div className="px-3.5 py-2.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center gap-2 text-sm text-slate-700">
                 <Building className="w-4 h-4 text-blue-600 shrink-0" />
-                <span className="font-semibold">{assignedDept?.name || 'Assigned Department'}</span>
+                <span className="font-semibold">
+                  {assignedDept?.name || selectedCategory?.departmentName || 'Assigned Department'}
+                </span>
               </div>
             </div>
           </div>
@@ -165,7 +208,6 @@ export const NewTicketView: React.FC = () => {
               </p>
             )}
 
-            {/* Quick Location Pills */}
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
               <span className="text-[11px] text-slate-400 font-medium mr-1">Suggestions:</span>
               {COMMON_LOCATIONS.slice(0, 4).map((loc) => (
@@ -297,7 +339,7 @@ export const NewTicketView: React.FC = () => {
           <div className="p-4 rounded-xl bg-gradient-to-r from-blue-50/80 to-indigo-50/80 border border-blue-100 flex items-start gap-3.5">
             <Sparkles className="w-5 h-5 text-blue-600 shrink-0 mt-0.5" />
             <div className="flex-1">
-              <div className="flex items-center gap-2 mb-1">
+              <div className="flex flex-wrap items-center gap-2 mb-1">
                 <span className="text-xs font-bold text-slate-800">Campus Intelligence Policy:</span>
                 <span
                   className={`text-xs px-2.5 py-0.5 rounded-full border font-bold ${getPriorityBadgeClass(
@@ -312,8 +354,7 @@ export const NewTicketView: React.FC = () => {
                 </span>
               </div>
               <p className="text-[11px] text-slate-600 leading-relaxed">
-                CampusPulse calculates priority using category, urgency, and student impact. Critical
-                safety issues receive immediate priority. Staff can review and verify in the management queue.
+                CampusPulse calculates priority using category, urgency, and student impact. Critical safety issues receive immediate priority.
               </p>
             </div>
           </div>
@@ -323,17 +364,27 @@ export const NewTicketView: React.FC = () => {
         <div className="flex items-center justify-end gap-3">
           <button
             type="button"
-            onClick={() => setActiveTab('overview')}
-            className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-bold transition-colors"
+            onClick={() => navigate('/overview')}
+            className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-sm font-bold transition-colors cursor-pointer"
           >
             Cancel
           </button>
           <button
             type="submit"
-            className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold shadow-md shadow-blue-500/20 active:scale-98 transition-all cursor-pointer"
+            disabled={submitting}
+            className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-bold shadow-md shadow-blue-500/20 active:scale-98 transition-all cursor-pointer"
           >
-            <Send className="w-4 h-4" />
-            <span>Submit report →</span>
+            {submitting ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                <span>Submitting…</span>
+              </>
+            ) : (
+              <>
+                <Send className="w-4 h-4" />
+                <span>Submit report →</span>
+              </>
+            )}
           </button>
         </div>
       </form>

@@ -1,13 +1,12 @@
-import { TicketImpact, TicketPriority, TicketStatus, TicketUrgency } from '../types';
+import { TicketImpact, TicketPriority, TicketStatus, TicketUrgency, UserRole } from '../types';
 
 export const STATUS_TRANSITIONS: Record<TicketStatus, TicketStatus[]> = {
-  SUBMITTED: ['ACKNOWLEDGED', 'ASSIGNED', 'CANCELLED'],
-  ACKNOWLEDGED: ['ASSIGNED', 'IN_PROGRESS', 'CANCELLED'],
-  ASSIGNED: ['IN_PROGRESS', 'CANCELLED'],
-  IN_PROGRESS: ['RESOLVED', 'ASSIGNED', 'CANCELLED'],
+  SUBMITTED: ['ACKNOWLEDGED', 'IN_PROGRESS', 'CANCELLED'],
+  ACKNOWLEDGED: ['IN_PROGRESS', 'CANCELLED'],
+  IN_PROGRESS: ['RESOLVED', 'CANCELLED'],
   RESOLVED: ['CLOSED', 'REOPENED'],
   CLOSED: ['REOPENED'],
-  REOPENED: ['ASSIGNED', 'IN_PROGRESS', 'CANCELLED'],
+  REOPENED: ['IN_PROGRESS', 'RESOLVED', 'CANCELLED'],
   CANCELLED: [],
 };
 
@@ -54,14 +53,47 @@ export function canTransition(from: TicketStatus, to: TicketStatus): boolean {
   return allowed.includes(to);
 }
 
-export function getAllowedTransitions(from: TicketStatus): TicketStatus[] {
-  return STATUS_TRANSITIONS[from] || [];
+export function isRolePermittedForTransition(
+  role: UserRole,
+  from: TicketStatus,
+  to: TicketStatus
+): boolean {
+  if (!canTransition(from, to)) {
+    return false;
+  }
+  if (role === 'ADMIN') {
+    return true;
+  }
+  if (role === 'STAFF') {
+    return (
+      to === 'ACKNOWLEDGED' ||
+      to === 'IN_PROGRESS' ||
+      to === 'RESOLVED' ||
+      to === 'CANCELLED'
+    );
+  }
+  if (role === 'STUDENT') {
+    return (
+      (from === 'SUBMITTED' && to === 'CANCELLED') ||
+      ((from === 'RESOLVED' || from === 'CLOSED') &&
+        (to === 'CLOSED' || to === 'REOPENED'))
+    );
+  }
+  return false;
+}
+
+export function getAllowedTransitionsForRole(
+  from: TicketStatus,
+  role: UserRole
+): TicketStatus[] {
+  return (STATUS_TRANSITIONS[from] || []).filter((candidate) =>
+    isRolePermittedForTransition(role, from, candidate)
+  );
 }
 
 export const STATUS_LABELS: Record<TicketStatus, string> = {
   SUBMITTED: 'Submitted',
   ACKNOWLEDGED: 'Acknowledged',
-  ASSIGNED: 'Assigned',
   IN_PROGRESS: 'In Progress',
   RESOLVED: 'Resolved',
   CLOSED: 'Closed',
@@ -95,8 +127,6 @@ export function getStatusBadgeClass(status: TicketStatus): string {
       return 'bg-blue-50 text-blue-700 border-blue-200';
     case 'ACKNOWLEDGED':
       return 'bg-purple-50 text-purple-700 border-purple-200';
-    case 'ASSIGNED':
-      return 'bg-indigo-50 text-indigo-700 border-indigo-200';
     case 'IN_PROGRESS':
       return 'bg-amber-50 text-amber-700 border-amber-200';
     case 'RESOLVED':
