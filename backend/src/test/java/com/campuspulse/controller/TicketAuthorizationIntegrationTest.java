@@ -126,11 +126,11 @@ class TicketAuthorizationIntegrationTest {
         safetyStaff = userRepository.save(new AppUser("Safety Staff", "safetystaff@university.edu", encoded, UserRole.STAFF, safetyDept));
         admin = userRepository.save(new AppUser("Campus Admin", "admin@university.edu", encoded, UserRole.ADMIN, null));
 
-        studentAToken = jwtService.generateAccessToken(new UserPrincipal(studentA));
-        studentBToken = jwtService.generateAccessToken(new UserPrincipal(studentB));
-        itStaffToken = jwtService.generateAccessToken(new UserPrincipal(itStaff));
-        safetyStaffToken = jwtService.generateAccessToken(new UserPrincipal(safetyStaff));
-        adminToken = jwtService.generateAccessToken(new UserPrincipal(admin));
+        studentAToken = jwtService.generateToken(new UserPrincipal(studentA)).token();
+        studentBToken = jwtService.generateToken(new UserPrincipal(studentB)).token();
+        itStaffToken = jwtService.generateToken(new UserPrincipal(itStaff)).token();
+        safetyStaffToken = jwtService.generateToken(new UserPrincipal(safetyStaff)).token();
+        adminToken = jwtService.generateToken(new UserPrincipal(admin)).token();
     }
 
     @Test

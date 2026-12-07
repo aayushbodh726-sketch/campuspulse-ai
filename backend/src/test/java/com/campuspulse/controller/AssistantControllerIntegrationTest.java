@@ -137,9 +137,9 @@ class AssistantControllerIntegrationTest {
         AppUser studentB = userRepository.save(new AppUser("Student B", "studentb@university.edu", encoded, UserRole.STUDENT, null));
         AppUser itStaff = userRepository.save(new AppUser("IT Staff", "itstaff@university.edu", encoded, UserRole.STAFF, itDept));
 
-        studentAToken = jwtService.generateAccessToken(new UserPrincipal(studentA));
-        studentBToken = jwtService.generateAccessToken(new UserPrincipal(studentB));
-        itStaffToken = jwtService.generateAccessToken(new UserPrincipal(itStaff));
+        studentAToken = jwtService.generateToken(new UserPrincipal(studentA)).token();
+        studentBToken = jwtService.generateToken(new UserPrincipal(studentB)).token();
+        itStaffToken = jwtService.generateToken(new UserPrincipal(itStaff)).token();
     }
 
     @Test
