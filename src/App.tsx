@@ -1,4 +1,12 @@
 import React, { useState } from 'react';
+import {
+  BrowserRouter,
+  Navigate,
+  Outlet,
+  Route,
+  Routes,
+  useLocation,
+} from 'react-router-dom';
 import { AppProvider, useApp } from './context/AppContext';
 import { Sidebar } from './components/Sidebar';
 import { Topbar } from './components/Topbar';
@@ -11,58 +19,56 @@ import { InsightsView } from './components/InsightsView';
 import { NoticesView } from './components/NoticesView';
 import { AdminUsersView } from './components/AdminUsersView';
 import { AuthModal } from './components/AuthModal';
-import { CheckCircle2, AlertCircle, X } from 'lucide-react';
+import { LoginPage } from './components/LoginPage';
+import { CheckCircle2, AlertCircle, X, Loader2 } from 'lucide-react';
 
-const AppContent: React.FC = () => {
-  const { activeTab, flashMessage, setFlashMessage } = useApp();
+const getPageTitle = (pathname: string): string => {
+  if (pathname.startsWith('/tickets/')) return 'Ticket details';
+  switch (pathname) {
+    case '/overview':
+      return 'Overview';
+    case '/report':
+      return 'Report an issue';
+    case '/tickets':
+      return 'Ticket queue';
+    case '/assistant':
+      return 'Campus assistant';
+    case '/insights':
+      return 'Campus insights';
+    case '/notices':
+      return 'Campus notices';
+    case '/admin':
+      return 'Admin & access';
+    default:
+      return 'CampusPulse AI';
+  }
+};
+
+const AuthGateLoader: React.FC = () => (
+  <div className="min-h-screen bg-[#f5f7fb] text-[#152543] flex flex-col items-center justify-center gap-3">
+    <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white font-extrabold flex items-center justify-center text-xl shadow-md shadow-blue-500/20">
+      C
+    </div>
+    <div className="flex items-center gap-2 text-xs font-semibold text-slate-500">
+      <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
+      <span>Verifying CampusPulse session…</span>
+    </div>
+  </div>
+);
+
+const ProtectedLayout: React.FC = () => {
+  const { currentUser, authChecking, flashMessage, setFlashMessage } = useApp();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const location = useLocation();
 
-  const getPageTitle = () => {
-    switch (activeTab) {
-      case 'overview':
-        return 'Overview';
-      case 'new-ticket':
-        return 'Report an issue';
-      case 'tickets':
-        return 'My tickets';
-      case 'ticket-detail':
-        return 'Ticket details';
-      case 'assistant':
-        return 'Campus assistant';
-      case 'insights':
-        return 'Campus insights';
-      case 'notices':
-        return 'Campus notices';
-      case 'admin':
-        return 'Admin & access';
-      default:
-        return 'CampusPulse AI';
-    }
-  };
+  if (authChecking) {
+    return <AuthGateLoader />;
+  }
 
-  const renderActiveView = () => {
-    switch (activeTab) {
-      case 'overview':
-        return <OverviewView />;
-      case 'new-ticket':
-        return <NewTicketView />;
-      case 'tickets':
-        return <TicketsListView />;
-      case 'ticket-detail':
-        return <TicketDetailView />;
-      case 'assistant':
-        return <AssistantView />;
-      case 'insights':
-        return <InsightsView />;
-      case 'notices':
-        return <NoticesView />;
-      case 'admin':
-        return <AdminUsersView />;
-      default:
-        return <OverviewView />;
-    }
-  };
+  if (!currentUser) {
+    return <Navigate to="/login" state={{ from: location.pathname }} replace />;
+  }
 
   return (
     <div className="min-h-screen bg-[#f5f7fb] text-[#152543] flex">
@@ -75,14 +81,12 @@ const AppContent: React.FC = () => {
 
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 lg:pl-72">
-        {/* Top Header Bar */}
         <Topbar
-          title={getPageTitle()}
+          title={getPageTitle(location.pathname)}
           onOpenMobile={() => setMobileMenuOpen(true)}
           onOpenAuth={() => setAuthModalOpen(true)}
         />
 
-        {/* Global Flash Alerts */}
         {flashMessage && (
           <div className="px-4 sm:px-8 pt-4">
             <div
@@ -102,7 +106,7 @@ const AppContent: React.FC = () => {
               </div>
               <button
                 onClick={() => setFlashMessage(null)}
-                className="p-1 text-slate-400 hover:text-slate-600"
+                className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -110,29 +114,53 @@ const AppContent: React.FC = () => {
           </div>
         )}
 
-        {/* Primary Page View Body */}
         <main className="flex-1 p-4 sm:p-8 overflow-y-auto">
-          {renderActiveView()}
+          <Outlet />
         </main>
 
-        {/* Professional Footer — Zero Hatchable watermark */}
         <footer className="px-4 sm:px-8 py-5 border-t border-slate-200/80 bg-white/50 text-center text-xs text-slate-400">
-          <p>
-            CampusPulse AI · Smart Campus Issue Reporting & Resolution · Operational Prototype
-          </p>
+          <p>CampusPulse AI · Smart Campus Issue Reporting & Resolution Platform</p>
         </footer>
       </div>
 
-      {/* Auth & Role Switcher Modal */}
       <AuthModal isOpen={authModalOpen} onClose={() => setAuthModalOpen(false)} />
     </div>
   );
 };
 
+const PublicAuthRoute: React.FC<{ mode: 'login' | 'register' }> = ({ mode }) => {
+  const { currentUser, authChecking } = useApp();
+  if (authChecking) {
+    return <AuthGateLoader />;
+  }
+  if (currentUser) {
+    return <Navigate to="/overview" replace />;
+  }
+  return <LoginPage initialMode={mode} />;
+};
+
 export default function App() {
   return (
-    <AppProvider>
-      <AppContent />
-    </AppProvider>
+    <BrowserRouter>
+      <AppProvider>
+        <Routes>
+          <Route path="/login" element={<PublicAuthRoute mode="login" />} />
+          <Route path="/register" element={<PublicAuthRoute mode="register" />} />
+
+          <Route element={<ProtectedLayout />}>
+            <Route path="/overview" element={<OverviewView />} />
+            <Route path="/report" element={<NewTicketView />} />
+            <Route path="/tickets" element={<TicketsListView />} />
+            <Route path="/tickets/:id" element={<TicketDetailView />} />
+            <Route path="/assistant" element={<AssistantView />} />
+            <Route path="/insights" element={<InsightsView />} />
+            <Route path="/notices" element={<NoticesView />} />
+            <Route path="/admin" element={<AdminUsersView />} />
+          </Route>
+
+          <Route path="*" element={<Navigate to="/overview" replace />} />
+        </Routes>
+      </AppProvider>
+    </BrowserRouter>
   );
 }

@@ -1,59 +1,124 @@
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
-  BarChart3,
-  TrendingUp,
   AlertTriangle,
   Repeat,
   CheckCircle2,
   Clock,
   Layers,
-  Sparkles,
-  MapPin,
   Calendar,
+  Loader2,
+  RefreshCw,
+  Lock,
+  Building,
+  Sparkles,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { analyticsApi } from '../api/endpoints';
+import { ApiError } from '../api/client';
+import { AnalyticsSummary, InsightsBriefingResponse } from '../types';
 
 export const InsightsView: React.FC = () => {
-  const { tickets, categories, recurringIssues, setActiveTab, setSelectedTicketId } = useApp();
+  const { currentUser, categories } = useApp();
+  const navigate = useNavigate();
 
-  const total = tickets.length;
-  const resolvedCount = tickets.filter(
-    (t) => t.status === 'RESOLVED' || t.status === 'CLOSED'
-  ).length;
+  const [analytics, setAnalytics] = useState<AnalyticsSummary | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [briefing, setBriefing] = useState<InsightsBriefingResponse | null>(null);
+  const [briefingLoading, setBriefingLoading] = useState(false);
+  const [briefingError, setBriefingError] = useState<string | null>(null);
 
-  const resolutionRate = total > 0 ? Math.round((resolvedCount * 100) / total) : 0;
+  const isAuthorized = currentUser?.role === 'STAFF' || currentUser?.role === 'ADMIN';
 
-  const nowTime = Date.now();
-  const overdueCount = tickets.filter((t) => {
-    if (t.status === 'RESOLVED' || t.status === 'CLOSED' || t.status === 'CANCELLED') return false;
-    return new Date(t.resolutionDeadline).getTime() < nowTime;
-  }).length;
+  const loadAnalytics = useCallback(async () => {
+    if (!isAuthorized) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const summary = await analyticsApi.getSummary(false);
+      setAnalytics(summary);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Unable to load analytics insights.');
+    } finally {
+      setLoading(false);
+    }
+  }, [isAuthorized]);
 
-  // Compute average resolution hours
-  const resolvedTickets = tickets.filter((t) => t.resolvedAt);
-  let avgResolutionHours = 36; // fallback default from demo
-  if (resolvedTickets.length > 0) {
-    const totalDurationHours = resolvedTickets.reduce((acc, t) => {
-      const created = new Date(t.createdAt).getTime();
-      const resolved = new Date(t.resolvedAt!).getTime();
-      const diffHours = Math.max(1, (resolved - created) / (1000 * 3600));
-      return acc + diffHours;
-    }, 0);
-    avgResolutionHours = Math.round(totalDurationHours / resolvedTickets.length);
+  useEffect(() => {
+    loadAnalytics();
+  }, [loadAnalytics]);
+
+  const handleGenerateBriefing = async () => {
+    setBriefingLoading(true);
+    setBriefingError(null);
+    try {
+      const result = await analyticsApi.getAiBriefing();
+      setBriefing(result);
+    } catch (err) {
+      setBriefingError(
+        err instanceof ApiError ? err.message : 'Unable to generate AI operations briefing.'
+      );
+    } finally {
+      setBriefingLoading(false);
+    }
+  };
+
+  if (!currentUser) return null;
+
+  if (!isAuthorized) {
+    return (
+      <div className="max-w-2xl mx-auto py-12 px-4 text-center">
+        <div className="w-14 h-14 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto mb-4">
+          <Lock className="w-7 h-7" />
+        </div>
+        <h3 className="font-display font-extrabold text-2xl text-slate-800">
+          Staff or Administrator Access Required
+        </h3>
+        <p className="text-xs text-slate-500 max-w-md mx-auto mt-2 mb-6 leading-relaxed">
+          Department and campus-wide operational insights are restricted to verified Staff and Administrator accounts.
+        </p>
+        <button
+          onClick={() => navigate('/overview')}
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm shadow-md transition-all cursor-pointer"
+        >
+          <span>Back to Overview</span>
+        </button>
+      </div>
+    );
   }
 
-  // Category breakdown
-  const categoryCounts = categories.map((cat) => {
-    const count = tickets.filter((t) => t.categoryId === cat.id).length;
-    const percentage = total > 0 ? Math.round((count * 100) / total) : 0;
-    return {
-      id: cat.id,
-      name: cat.name,
-      slug: cat.slug,
-      count,
-      percentage,
-    };
-  }).sort((a, b) => b.count - a.count);
+  if (loading) {
+    return (
+      <div className="py-24 flex items-center justify-center gap-2 text-xs text-slate-400">
+        <Loader2 className="w-5 h-5 animate-spin text-blue-600" />
+        <span>Calculating campus analytics…</span>
+      </div>
+    );
+  }
+
+  if (error || !analytics) {
+    return (
+      <div className="max-w-3xl mx-auto p-5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center justify-between gap-4">
+        <span>{error || 'Analytics data is currently unavailable.'}</span>
+        <button
+          onClick={loadAnalytics}
+          className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-white border border-rose-200 font-bold text-rose-700 hover:bg-rose-100 cursor-pointer shrink-0"
+        >
+          <RefreshCw className="w-3.5 h-3.5" />
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  const total = analytics.totalTickets;
+  const resolutionRate =
+    total > 0 ? Math.round((analytics.resolvedTickets * 100) / total) : 0;
+  const avgResolutionHours = analytics.averageResolutionHours;
 
   return (
     <div className="space-y-6">
@@ -66,7 +131,9 @@ export const InsightsView: React.FC = () => {
           Campus Insights & Patterns
         </h2>
         <p className="text-sm text-slate-500 mt-0.5">
-          Service analytics and recurring pattern detection to help teams implement lasting fixes.
+          {currentUser.role === 'STAFF'
+            ? `Department-scoped analytics for ${currentUser.departmentName || 'your team'}.`
+            : 'Platform-wide service analytics and recurring pattern detection to guide lasting fixes.'}
         </p>
       </div>
 
@@ -80,7 +147,7 @@ export const InsightsView: React.FC = () => {
             </div>
           </div>
           <div className="font-display font-extrabold text-2xl sm:text-3xl text-slate-800">
-            {avgResolutionHours}h
+            {avgResolutionHours !== null ? `${avgResolutionHours}h` : '—'}
           </div>
           <div className="text-[11px] text-slate-400 mt-1">For resolved reports</div>
         </div>
@@ -93,7 +160,7 @@ export const InsightsView: React.FC = () => {
             </div>
           </div>
           <div className="font-display font-extrabold text-2xl sm:text-3xl text-rose-600">
-            {overdueCount}
+            {analytics.overdueTickets}
           </div>
           <div className="text-[11px] text-slate-400 mt-1">Needs staff follow-up</div>
         </div>
@@ -127,7 +194,6 @@ export const InsightsView: React.FC = () => {
 
       {/* Two Columns: Category Breakdown & Intelligence Engine rules */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Reports by Category Breakdown */}
         <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs">
           <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-5">
             <div>
@@ -141,70 +207,118 @@ export const InsightsView: React.FC = () => {
             </span>
           </div>
 
-          <div className="space-y-4">
-            {categoryCounts.map((cat) => (
-              <div key={cat.id} className="space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <strong className="text-slate-800 font-semibold">{cat.name}</strong>
-                  <span className="text-slate-500">
-                    {cat.count} report{cat.count !== 1 ? 's' : ''} ({cat.percentage}%)
-                  </span>
+          {analytics.categoryDistribution.length > 0 ? (
+            <div className="space-y-4">
+              {analytics.categoryDistribution.map((cat) => (
+                <div key={cat.categoryId} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <strong className="text-slate-800 font-semibold">{cat.categoryName}</strong>
+                    <span className="text-slate-500">
+                      {cat.count} report{cat.count !== 1 ? 's' : ''} ({cat.percentage}%)
+                    </span>
+                  </div>
+                  <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 transition-all duration-500"
+                      style={{ width: `${Math.max(cat.count > 0 ? 5 : 0, cat.percentage)}%` }}
+                    />
+                  </div>
                 </div>
-                <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
-                  <div
-                    className="h-full rounded-full bg-gradient-to-r from-blue-600 to-indigo-600 transition-all duration-500"
-                    style={{ width: `${Math.max(cat.count > 0 ? 5 : 0, cat.percentage)}%` }}
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-xs text-slate-400 text-center py-8">
+              No category reports recorded in this scope yet.
+            </p>
+          )}
         </div>
 
-        {/* Intelligence Engine Principles */}
+        {/* Department Performance */}
         <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs">
           <div className="flex items-center justify-between pb-4 border-b border-slate-100 mb-5">
             <div>
               <h3 className="font-display font-extrabold text-lg text-slate-800">
-                Campus Intelligence Rules
+                Department Performance
               </h3>
-              <p className="text-xs text-slate-400">Explainable, reviewable campus policies</p>
+              <p className="text-xs text-slate-400">Live SLA and resolution metrics</p>
             </div>
             <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
-              Rules Engine
+              Live SLA
             </span>
           </div>
 
-          <div className="space-y-3.5">
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
-              <h4 className="text-xs font-bold text-slate-800 mb-0.5">01 · Routing</h4>
-              <p className="text-[11px] text-slate-500 leading-relaxed">
-                Each category routes to its responsible department (e.g. IT, Facilities, Housekeeping, Campus Administration).
-              </p>
-            </div>
-
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
-              <h4 className="text-xs font-bold text-slate-800 mb-0.5">02 · Priority Suggestion</h4>
-              <p className="text-[11px] text-slate-500 leading-relaxed">
-                Urgency and student impact determine the suggested level. Urgent safety issues automatically elevate to Critical.
-              </p>
-            </div>
-
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
-              <h4 className="text-xs font-bold text-slate-800 mb-0.5">03 · Dynamic SLA Deadlines</h4>
-              <p className="text-[11px] text-slate-500 leading-relaxed">
-                Target deadlines are computed automatically: Critical (4h), High (24h), Medium (72h), Low (120h).
-              </p>
-            </div>
-
-            <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
-              <h4 className="text-xs font-bold text-slate-800 mb-0.5">04 · 90-Day Pattern Detection</h4>
-              <p className="text-[11px] text-slate-500 leading-relaxed">
-                Repeated reports of the same category and physical location within 90 days are flagged as recurring issues.
-              </p>
-            </div>
+          <div className="space-y-3">
+            {analytics.departmentPerformance.map((dept) => (
+              <div
+                key={dept.departmentId}
+                className="p-3.5 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Building className="w-4 h-4 text-blue-600 shrink-0" />
+                  <div className="min-w-0">
+                    <h4 className="text-xs font-bold text-slate-800 truncate">
+                      {dept.departmentName}
+                    </h4>
+                    <p className="text-[11px] text-slate-500">
+                      {dept.totalTickets} total · {dept.resolvedTickets} resolved ·{' '}
+                      {dept.overdueTickets} overdue
+                    </p>
+                  </div>
+                </div>
+                <span className="text-xs font-bold text-slate-700 shrink-0">
+                  {dept.averageResolutionHours !== null ? `${dept.averageResolutionHours}h avg` : '—'}
+                </span>
+              </div>
+            ))}
           </div>
         </div>
+      </div>
+
+      {/* AI Operations Briefing */}
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h3 className="font-display font-extrabold text-lg text-slate-800 flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-blue-600" />
+              <span>AI Operations Briefing</span>
+            </h3>
+            <p className="text-xs text-slate-400 mt-0.5">
+              Synthesizes your live SLA metrics, department bottlenecks, and recurring patterns into an actionable 3-point briefing.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleGenerateBriefing}
+            disabled={briefingLoading}
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-bold text-xs shadow-sm transition-all cursor-pointer shrink-0 self-start sm:self-auto"
+          >
+            {briefingLoading ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Sparkles className="w-3.5 h-3.5" />
+            )}
+            <span>{briefing ? 'Refresh Briefing' : 'Generate Briefing'}</span>
+          </button>
+        </div>
+
+        {briefingError && (
+          <div className="mt-4 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
+            {briefingError}
+          </div>
+        )}
+
+        {briefing && (
+          <div className="mt-4 p-4 rounded-xl bg-slate-50 border border-slate-200/70 text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">
+            {briefing.summary}
+            <div className="mt-2 text-[10px] text-slate-400">
+              Generated at {new Date(briefing.generatedAt).toLocaleTimeString()} · Scoped to{' '}
+              {currentUser.role === 'STAFF'
+                ? currentUser.departmentName || 'Department'
+                : 'Campus-wide'}{' '}
+              metrics
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Recurring Issue Signals Panel */}
@@ -220,13 +334,14 @@ export const InsightsView: React.FC = () => {
             </p>
           </div>
           <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
-            {recurringIssues.length} Pattern{recurringIssues.length !== 1 ? 's' : ''} Detected
+            {analytics.recurringIssues.length} Pattern
+            {analytics.recurringIssues.length !== 1 ? 's' : ''} Detected
           </span>
         </div>
 
-        {recurringIssues.length > 0 ? (
+        {analytics.recurringIssues.length > 0 ? (
           <div className="divide-y divide-slate-100 mt-4">
-            {recurringIssues.map((issue, idx) => (
+            {analytics.recurringIssues.map((issue, idx) => (
               <div
                 key={idx}
                 className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -264,10 +379,8 @@ export const InsightsView: React.FC = () => {
                     {issue.count} reports in 90 days
                   </span>
                   <button
-                    onClick={() => {
-                      setActiveTab('tickets');
-                    }}
-                    className="text-xs font-bold text-blue-600 hover:text-blue-800 px-2 py-1"
+                    onClick={() => navigate('/tickets')}
+                    className="text-xs font-bold text-blue-600 hover:text-blue-800 px-2 py-1 cursor-pointer"
                   >
                     View tickets →
                   </button>

@@ -1,8 +1,20 @@
 node_modules/
 build/
+dist/
+docs/
 coverage/
 .DS_Store
 *.log
 bun.lock
 .env*
 !.env.example
+
+# Backend / Java / Maven / IDE
+backend/target/
+*.jar
+*.war
+*.ear
+.idea/
+*.iml
+.vscode/
+!.vscode/extensions.json

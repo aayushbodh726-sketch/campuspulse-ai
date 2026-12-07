@@ -9,7 +9,6 @@ export type TicketPriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 export type TicketStatus =
   | 'SUBMITTED'
   | 'ACKNOWLEDGED'
-  | 'ASSIGNED'
   | 'IN_PROGRESS'
   | 'RESOLVED'
   | 'CLOSED'
@@ -18,16 +17,28 @@ export type TicketStatus =
 
 export interface AppUser {
   id: string;
+  fullName: string;
   email: string;
-  displayName: string;
   role: UserRole;
-  departmentId?: string;
+  departmentId: string | null;
+  departmentName: string | null;
+  active: boolean;
+  createdAt: string;
+}
+
+export interface AuthResponse {
+  accessToken: string;
+  tokenType: string;
+  expiresInSeconds: number;
+  user: AppUser;
 }
 
 export interface Department {
   id: string;
   name: string;
   slug: string;
+  description?: string | null;
+  createdAt?: string;
 }
 
 export interface TicketCategory {
@@ -35,16 +46,16 @@ export interface TicketCategory {
   name: string;
   slug: string;
   departmentId: string;
+  departmentName: string;
 }
 
 export interface TicketHistory {
   id: string;
-  ticketId: string;
-  userId: string;
-  userDisplayName: string;
-  userRole: UserRole;
-  fromStatus: TicketStatus | null;
-  toStatus: TicketStatus;
+  actorId: string;
+  actorName: string;
+  actorRole: UserRole;
+  previousStatus: TicketStatus | null;
+  newStatus: TicketStatus;
   note: string;
   createdAt: string;
 }
@@ -56,7 +67,12 @@ export interface CampusTicket {
   requesterName: string;
   requesterEmail: string;
   categoryId: string;
+  categoryName: string;
+  categorySlug: string;
   departmentId: string;
+  departmentName: string;
+  assignedStaffId: string | null;
+  assignedStaffName: string | null;
   title: string;
   description: string;
   location: string;
@@ -64,27 +80,70 @@ export interface CampusTicket {
   urgency: TicketUrgency;
   priority: TicketPriority;
   status: TicketStatus;
+  demo: boolean;
+  overdue: boolean;
   resolutionDeadline: string;
-  assignedStaffId?: string;
-  assignedStaffName?: string;
-  isDemo?: boolean;
+  resolvedAt: string | null;
   createdAt: string;
-  resolvedAt?: string;
+  updatedAt: string;
+  history: TicketHistory[];
+}
+
+export interface PagedResponse<T> {
+  content: T[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  last: boolean;
+}
+
+export interface TicketPersonalSummary {
+  totalTickets: number;
+  openTickets: number;
+  resolvedTickets: number;
+  overdueTickets: number;
 }
 
 export interface CampusNotice {
   id: string;
   title: string;
-  body: string;
+  content: string;
   category: string;
+  authorId: string | null;
+  authorName: string;
   publishedAt: string;
+  createdAt: string;
 }
 
-export interface CampusFaq {
+export interface CampusNotification {
   id: string;
-  question: string;
-  answer: string;
-  category: string;
+  title: string;
+  message: string;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface NotificationInbox {
+  notifications: PagedResponse<CampusNotification>;
+  unreadCount: number;
+}
+
+export interface CategoryStat {
+  categoryId: string;
+  categoryName: string;
+  categorySlug: string;
+  count: number;
+  percentage: number;
+}
+
+export interface DepartmentPerformance {
+  departmentId: string;
+  departmentName: string;
+  totalTickets: number;
+  resolvedTickets: number;
+  overdueTickets: number;
+  averageResolutionHours: number | null;
 }
 
 export interface RecurringIssue {
@@ -95,3 +154,48 @@ export interface RecurringIssue {
   latestReport: string;
   ticketNumbers: string[];
 }
+
+export interface MonthlyTrend {
+  month: string;
+  createdCount: number;
+  resolvedCount: number;
+}
+
+export interface AnalyticsSummary {
+  totalTickets: number;
+  openTickets: number;
+  resolvedTickets: number;
+  overdueTickets: number;
+  averageResolutionHours: number | null;
+  categoryDistribution: CategoryStat[];
+  departmentPerformance: DepartmentPerformance[];
+  recurringIssues: RecurringIssue[];
+  monthlyTrends: MonthlyTrend[];
+  includesDemoRecords: boolean;
+}
+
+export interface CampusFaq {
+  id: string;
+  question: string;
+  answer: string;
+  category: string;
+}
+
+export interface AssistantConversationTurn {
+  role: 'user' | 'assistant';
+  text: string;
+}
+
+export interface AssistantAskResponse {
+  answer: string;
+  model: string;
+  groundedSources: string[];
+  generatedAt: string;
+}
+
+export interface InsightsBriefingResponse {
+  summary: string;
+  model: string;
+  generatedAt: string;
+}
+
