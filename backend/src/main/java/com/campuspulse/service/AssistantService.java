@@ -116,13 +116,13 @@ public class AssistantService {
         if (!recentTickets.content().isEmpty()) {
             context.append("- Recent accessible tickets:\n");
             for (TicketResponse t : recentTickets.content()) {
-                context.append("  * ").append(t.ticketNumber)
-                        .append(" | ").append(t.title)
-                        .append(" | status=").append(t.status)
-                        .append(" | priority=").append(t.priority)
-                        .append(" | dept=").append(t.departmentName)
-                        .append(" | location=").append(t.location)
-                        .append(t.overdue ? " | OVERDUE" : "")
+                context.append("  * ").append(t.ticketNumber())
+                        .append(" | ").append(t.title())
+                        .append(" | status=").append(t.status())
+                        .append(" | priority=").append(t.priority())
+                        .append(" | dept=").append(t.departmentName())
+                        .append(" | location=").append(t.location())
+                        .append(t.overdue() ? " | OVERDUE" : "")
                         .append("\n");
             }
         } else {
