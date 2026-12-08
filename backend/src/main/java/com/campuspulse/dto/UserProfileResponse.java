@@ -13,6 +13,8 @@ public record UserProfileResponse(
         UUID departmentId,
         String departmentName,
         boolean active,
+        boolean emailVerified,
+        Instant emailVerifiedAt,
         Instant createdAt
 ) {
 }

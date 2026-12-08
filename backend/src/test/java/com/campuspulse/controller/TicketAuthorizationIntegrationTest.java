@@ -14,7 +14,9 @@ import com.campuspulse.repository.AnnouncementRepository;
 import com.campuspulse.repository.AppUserRepository;
 import com.campuspulse.repository.CampusTicketRepository;
 import com.campuspulse.repository.DepartmentRepository;
+import com.campuspulse.repository.EmailVerificationTokenRepository;
 import com.campuspulse.repository.NotificationRepository;
+import com.campuspulse.repository.PasswordResetTokenRepository;
 import com.campuspulse.repository.RevokedTokenRepository;
 import com.campuspulse.repository.TicketCategoryRepository;
 import com.campuspulse.repository.TicketHistoryRepository;
@@ -85,6 +87,12 @@ class TicketAuthorizationIntegrationTest {
     @Autowired
     private RevokedTokenRepository revokedTokenRepository;
 
+    @Autowired
+    private EmailVerificationTokenRepository emailVerificationTokenRepository;
+
+    @Autowired
+    private PasswordResetTokenRepository passwordResetTokenRepository;
+
     private Department itDept;
     private Department safetyDept;
     private TicketCategory wifiCategory;
@@ -108,6 +116,8 @@ class TicketAuthorizationIntegrationTest {
         notificationRepository.deleteAll();
         ticketRepository.deleteAll();
         announcementRepository.deleteAll();
+        emailVerificationTokenRepository.deleteAll();
+        passwordResetTokenRepository.deleteAll();
         revokedTokenRepository.deleteAll();
         categoryRepository.deleteAll();
         userRepository.deleteAll();
@@ -120,11 +130,25 @@ class TicketAuthorizationIntegrationTest {
         safetyCategory = categoryRepository.save(new TicketCategory("Campus Safety", "campus-safety", safetyDept));
 
         String encoded = passwordEncoder.encode("CampusPass1");
-        studentA = userRepository.save(new AppUser("Student A", "studenta@university.edu", encoded, UserRole.STUDENT, null));
-        studentB = userRepository.save(new AppUser("Student B", "studentb@university.edu", encoded, UserRole.STUDENT, null));
-        itStaff = userRepository.save(new AppUser("IT Staff", "itstaff@university.edu", encoded, UserRole.STAFF, itDept));
-        safetyStaff = userRepository.save(new AppUser("Safety Staff", "safetystaff@university.edu", encoded, UserRole.STAFF, safetyDept));
-        admin = userRepository.save(new AppUser("Campus Admin", "admin@university.edu", encoded, UserRole.ADMIN, null));
+        studentA = new AppUser("Student A", "studenta@university.edu", encoded, UserRole.STUDENT, null);
+        studentA.setEmailVerified(true);
+        studentA = userRepository.save(studentA);
+
+        studentB = new AppUser("Student B", "studentb@university.edu", encoded, UserRole.STUDENT, null);
+        studentB.setEmailVerified(true);
+        studentB = userRepository.save(studentB);
+
+        itStaff = new AppUser("IT Staff", "itstaff@university.edu", encoded, UserRole.STAFF, itDept);
+        itStaff.setEmailVerified(true);
+        itStaff = userRepository.save(itStaff);
+
+        safetyStaff = new AppUser("Safety Staff", "safetystaff@university.edu", encoded, UserRole.STAFF, safetyDept);
+        safetyStaff.setEmailVerified(true);
+        safetyStaff = userRepository.save(safetyStaff);
+
+        admin = new AppUser("Campus Admin", "admin@university.edu", encoded, UserRole.ADMIN, null);
+        admin.setEmailVerified(true);
+        admin = userRepository.save(admin);
 
         studentAToken = jwtService.generateToken(new UserPrincipal(studentA)).token();
         studentBToken = jwtService.generateToken(new UserPrincipal(studentB)).token();

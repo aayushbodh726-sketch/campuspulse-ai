@@ -4,6 +4,8 @@ import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Loader2, Mail } from 
 import { authApi } from '../api/endpoints';
 import { ApiError } from '../api/client';
 
+const EMAIL_FORMAT_REGEX = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+
 export const ForgotPasswordPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -21,10 +23,24 @@ export const ForgotPasswordPage: React.FC = () => {
       setFieldError('Email address is required.');
       return;
     }
+    if (!EMAIL_FORMAT_REGEX.test(trimmedEmail)) {
+      setFieldError(
+        'Please enter a valid email address (Gmail, Outlook, Yahoo, university, or custom domain).'
+      );
+      return;
+    }
 
     setSubmitting(true);
     try {
       const response = await authApi.forgotPassword(trimmedEmail);
+      if (response.emailDelivery && !response.emailDelivery.sent) {
+        setErrorMessage(
+          response.emailDelivery.message ||
+            response.message ||
+            'Unable to deliver the password reset email right now.'
+        );
+        return;
+      }
       setSuccessMessage(
         response.message ||
           'If an account exists with this email address, you will receive a password reset link shortly.'
@@ -60,7 +76,7 @@ export const ForgotPasswordPage: React.FC = () => {
             Forgot your password?
           </h2>
           <p className="text-xs text-slate-400 mt-1">
-            Enter your registered university email address and we&apos;ll send you a password reset link.
+            Enter your registered email address and we&apos;ll send you a password reset link.
           </p>
         </div>
 
@@ -86,13 +102,13 @@ export const ForgotPasswordPage: React.FC = () => {
             </Link>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} noValidate className="space-y-4">
             <div>
               <label
                 htmlFor="forgot-email"
                 className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5"
               >
-                University Email
+                Email Address
               </label>
               <div className="relative">
                 <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />

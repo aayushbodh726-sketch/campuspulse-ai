@@ -22,7 +22,9 @@ import { AuthModal } from './components/AuthModal';
 import { LoginPage } from './components/LoginPage';
 import { ForgotPasswordPage } from './components/ForgotPasswordPage';
 import { ResetPasswordPage } from './components/ResetPasswordPage';
-import { CheckCircle2, AlertCircle, X, Loader2 } from 'lucide-react';
+import { VerifyEmailPage } from './components/VerifyEmailPage';
+import { CheckCircle2, AlertCircle, X, Loader2, MailWarning, RefreshCw } from 'lucide-react';
+import { ApiError } from './api/client';
 
 const getPageTitle = (pathname: string): string => {
   if (pathname.startsWith('/tickets/')) return 'Ticket details';
@@ -59,10 +61,51 @@ const AuthGateLoader: React.FC = () => (
 );
 
 const ProtectedLayout: React.FC = () => {
-  const { currentUser, authChecking, flashMessage, setFlashMessage } = useApp();
+  const {
+    currentUser,
+    authChecking,
+    flashMessage,
+    setFlashMessage,
+    showFlash,
+    resendVerificationEmail,
+    refreshProfile,
+  } = useApp();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [authModalOpen, setAuthModalOpen] = useState(false);
+  const [resendingVerification, setResendingVerification] = useState(false);
+  const [refreshingProfile, setRefreshingProfile] = useState(false);
   const location = useLocation();
+
+  const handleBannerResend = async () => {
+    if (!currentUser) return;
+    setResendingVerification(true);
+    try {
+      await resendVerificationEmail(currentUser.email);
+    } catch (err) {
+      showFlash(
+        'error',
+        err instanceof ApiError
+          ? err.message
+          : 'Unable to send verification email right now.'
+      );
+    } finally {
+      setResendingVerification(false);
+    }
+  };
+
+  const handleBannerRefresh = async () => {
+    setRefreshingProfile(true);
+    try {
+      const updated = await refreshProfile();
+      if (updated?.emailVerified) {
+        showFlash('success', 'Your email address is now verified!');
+      } else {
+        showFlash('error', 'Email is still unverified. Click the link in your inbox first.');
+      }
+    } finally {
+      setRefreshingProfile(false);
+    }
+  };
 
   if (authChecking) {
     return <AuthGateLoader />;
@@ -116,6 +159,39 @@ const ProtectedLayout: React.FC = () => {
           </div>
         )}
 
+        {currentUser.emailVerified === false && (
+          <div className="px-4 sm:px-8 pt-4">
+            <div className="p-3.5 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-xs shadow-xs">
+              <div className="flex items-start sm:items-center gap-2">
+                <MailWarning className="w-4 h-4 text-amber-700 shrink-0 mt-0.5 sm:mt-0" />
+                <span>
+                  Your email address <strong>{currentUser.email}</strong> is unverified. Verify ownership via the link in your inbox before submitting reports.
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleBannerResend}
+                  disabled={resendingVerification}
+                  className="px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-bold text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  {resendingVerification && <Loader2 className="w-3 h-3 animate-spin" />}
+                  <span>{resendingVerification ? 'Sending…' : 'Resend Verification Email'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleBannerRefresh}
+                  disabled={refreshingProfile}
+                  className="px-2.5 py-1.5 rounded-lg border border-amber-300 bg-white hover:bg-amber-100/60 text-amber-900 font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <RefreshCw className={`w-3 h-3 ${refreshingProfile ? 'animate-spin' : ''}`} />
+                  <span>Check Status</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         <main className="flex-1 p-4 sm:p-8 overflow-y-auto">
           <Outlet />
         </main>
@@ -161,6 +237,7 @@ export default function App() {
           <Route path="/register" element={<PublicAuthRoute mode="register" />} />
           <Route path="/forgot-password" element={<PublicForgotRoute />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/verify-email" element={<VerifyEmailPage />} />
 
           <Route element={<ProtectedLayout />}>
             <Route path="/overview" element={<OverviewView />} />

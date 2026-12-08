@@ -15,7 +15,9 @@ import com.campuspulse.repository.AppUserRepository;
 import com.campuspulse.repository.CampusFaqRepository;
 import com.campuspulse.repository.CampusTicketRepository;
 import com.campuspulse.repository.DepartmentRepository;
+import com.campuspulse.repository.EmailVerificationTokenRepository;
 import com.campuspulse.repository.NotificationRepository;
+import com.campuspulse.repository.PasswordResetTokenRepository;
 import com.campuspulse.repository.RevokedTokenRepository;
 import com.campuspulse.repository.TicketCategoryRepository;
 import com.campuspulse.repository.TicketHistoryRepository;
@@ -93,6 +95,12 @@ class AssistantControllerIntegrationTest {
     private RevokedTokenRepository revokedTokenRepository;
 
     @Autowired
+    private EmailVerificationTokenRepository emailVerificationTokenRepository;
+
+    @Autowired
+    private PasswordResetTokenRepository passwordResetTokenRepository;
+
+    @Autowired
     private CampusFaqRepository faqRepository;
 
     @MockitoBean
@@ -110,6 +118,8 @@ class AssistantControllerIntegrationTest {
         notificationRepository.deleteAll();
         ticketRepository.deleteAll();
         announcementRepository.deleteAll();
+        emailVerificationTokenRepository.deleteAll();
+        passwordResetTokenRepository.deleteAll();
         revokedTokenRepository.deleteAll();
         faqRepository.deleteAll();
         categoryRepository.deleteAll();
@@ -133,9 +143,17 @@ class AssistantControllerIntegrationTest {
         ));
 
         String encoded = passwordEncoder.encode("CampusPass1");
-        AppUser studentA = userRepository.save(new AppUser("Student A", "studenta@university.edu", encoded, UserRole.STUDENT, null));
-        AppUser studentB = userRepository.save(new AppUser("Student B", "studentb@university.edu", encoded, UserRole.STUDENT, null));
-        AppUser itStaff = userRepository.save(new AppUser("IT Staff", "itstaff@university.edu", encoded, UserRole.STAFF, itDept));
+        AppUser studentA = new AppUser("Student A", "studenta@university.edu", encoded, UserRole.STUDENT, null);
+        studentA.setEmailVerified(true);
+        studentA = userRepository.save(studentA);
+
+        AppUser studentB = new AppUser("Student B", "studentb@university.edu", encoded, UserRole.STUDENT, null);
+        studentB.setEmailVerified(true);
+        studentB = userRepository.save(studentB);
+
+        AppUser itStaff = new AppUser("IT Staff", "itstaff@university.edu", encoded, UserRole.STAFF, itDept);
+        itStaff.setEmailVerified(true);
+        itStaff = userRepository.save(itStaff);
 
         studentAToken = jwtService.generateToken(new UserPrincipal(studentA)).token();
         studentBToken = jwtService.generateToken(new UserPrincipal(studentB)).token();

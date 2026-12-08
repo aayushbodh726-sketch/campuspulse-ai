@@ -10,6 +10,7 @@ import {
   CampusNotification,
   CampusTicket,
   Department,
+  EmailDeliveryOutcome,
   InsightsBriefingResponse,
   NotificationInbox,
   PagedResponse,
@@ -41,6 +42,7 @@ export interface ResetPasswordPayload {
 
 export interface MessageResponse {
   message: string;
+  emailDelivery?: EmailDeliveryOutcome | null;
 }
 
 export interface CreateTicketPayload {
@@ -86,6 +88,20 @@ export const authApi = {
     apiRequest<AuthResponse>('/api/auth/register', {
       method: 'POST',
       body: JSON.stringify(payload),
+      skipAuthRedirect: true,
+    }),
+
+  verifyEmail: (token: string) =>
+    apiRequest<MessageResponse>('/api/auth/verify-email', {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+      skipAuthRedirect: true,
+    }),
+
+  resendVerification: (email?: string) =>
+    apiRequest<MessageResponse>('/api/auth/resend-verification', {
+      method: 'POST',
+      body: JSON.stringify(email ? { email } : {}),
       skipAuthRedirect: true,
     }),
 

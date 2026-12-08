@@ -69,6 +69,7 @@ app:
     from-name: ${MAIL_FROM_NAME:CampusPulse AI}
   auth:
     reset-token-expiration-minutes: ${PASSWORD_RESET_TOKEN_EXPIRATION_MINUTES:30}
+    email-verification-expiration-hours: ${EMAIL_VERIFICATION_EXPIRATION_HOURS:24}
   jwt:
     secret: ${JWT_SECRET:}
     expiration-ms: ${JWT_EXPIRATION_MS:86400000}

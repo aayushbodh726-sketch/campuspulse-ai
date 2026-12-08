@@ -5,6 +5,7 @@ import com.campuspulse.dto.RegisterRequest;
 import com.campuspulse.entity.AppUser;
 import com.campuspulse.entity.UserRole;
 import com.campuspulse.repository.AppUserRepository;
+import com.campuspulse.repository.EmailVerificationTokenRepository;
 import com.campuspulse.repository.PasswordResetTokenRepository;
 import com.campuspulse.repository.RevokedTokenRepository;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -48,10 +49,14 @@ class AuthControllerIntegrationTest {
     private PasswordResetTokenRepository passwordResetTokenRepository;
 
     @Autowired
+    private EmailVerificationTokenRepository emailVerificationTokenRepository;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     @BeforeEach
     void setUp() {
+        emailVerificationTokenRepository.deleteAll();
         passwordResetTokenRepository.deleteAll();
         revokedTokenRepository.deleteAll();
         userRepository.deleteAll();
@@ -72,10 +77,12 @@ class AuthControllerIntegrationTest {
                 .andExpect(jsonPath("$.accessToken").isNotEmpty())
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
                 .andExpect(jsonPath("$.user.email").value("aayush@university.edu"))
-                .andExpect(jsonPath("$.user.role").value("STUDENT"));
+                .andExpect(jsonPath("$.user.role").value("STUDENT"))
+                .andExpect(jsonPath("$.user.emailVerified").value(false));
 
         AppUser saved = userRepository.findByEmailIgnoreCase("aayush@university.edu").orElseThrow();
         assertThat(saved.getPasswordHash()).isNotEqualTo("CampusPass1");
+        assertThat(saved.isEmailVerified()).isFalse();
         assertThat(passwordEncoder.matches("CampusPass1", saved.getPasswordHash())).isTrue();
     }
 

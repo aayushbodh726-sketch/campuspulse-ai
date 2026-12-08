@@ -18,7 +18,7 @@ Spring Boot 3.4 REST API (Port 8080)
   └── Swagger / OpenAPI (/swagger-ui.html)
                │
                ▼
-PostgreSQL 16 + Flyway Migrations (V1–V4)
+PostgreSQL 16 + Flyway Migrations (V1–V5)
 ```
 
 ---
@@ -29,10 +29,12 @@ PostgreSQL 16 + Flyway Migrations (V1–V4)
   - `STUDENT`: Report issues, view personal tickets and audit history, confirm resolution or reopen closed tickets, ask the grounded campus assistant.
   - `STAFF`: View and manage tickets routed to their assigned department, transition workflow statuses, log technician notes, view department SLA analytics and AI operational briefings.
   - `ADMIN`: Platform-wide analytics, recurring pattern detection, user role & department management, announcement publishing, category & department governance.
-- **Authentication, Password Recovery & Gmail Welcome Emails**:
+- **Authentication, Email Verification, Password Recovery & Multi-Provider Notifications**:
   - BCrypt password hashing, stateless JWT access tokens with logout revocation and session-version invalidation on password reset, plus sliding-window rate limiting on auth endpoints.
+  - Supports all valid email providers (Gmail, Outlook, Hotmail, Yahoo, university addresses, and custom domains) with RFC format validation and zero domain restrictions.
+  - Expiring single-use SHA-256 hashed email verification links (`email_verification_tokens`); accounts start unverified until email ownership is confirmed and surface clear feedback if SMTP delivery fails.
   - Self-service Forgot Password & Reset Password flow using single-use SHA-256 hashed tokens (`password_reset_tokens`) with 30-minute expiration and anti-enumeration responses.
-  - Automatic Gmail SMTP (`JavaMailSender`) welcome email on student account creation and password-reset link delivery.
+  - Configured SMTP (`JavaMailSender`) dispatch for welcome + verification emails on registration, verification resends, and password-reset links.
 - **Deterministic Routing & SLA Policy**: Category-based routing automatically assigns the responsible department, calculates priority (`LOW`, `MEDIUM`, `HIGH`, `CRITICAL`) and resolution deadlines (4h–120h), and logs immutable `ticket_history` audit entries on every change.
 - **Server-Side Gemini AI Integration**: `GEMINI_API_KEY` stays strictly on the Spring Boot backend. Prompts are grounded in verified `campus_faqs` and strictly scoped to the requesting user's authorized tickets and analytics.
 - **Real Database Analytics**: Live totals, open/resolved/overdue counts, true average resolution times (`null` when 0 resolved tickets instead of fabricated numbers), department SLA metrics, and 90-day recurring location issue detection.
@@ -51,7 +53,7 @@ Key environment variables:
 - `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`: PostgreSQL connection settings
 - `JWT_SECRET`: Base64 256-bit+ signing key for JWT tokens
 - `GEMINI_API_KEY` & `GEMINI_MODEL` (default `gemini-4-hydrogen`): Server-side Gemini configuration
-- `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_FROM_NAME`: Gmail SMTP configuration (use a Gmail App Password for `MAIL_PASSWORD`)
+- `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_FROM_NAME`, `EMAIL_VERIFICATION_EXPIRATION_HOURS`: CampusPulse configured SMTP sender settings for external email delivery and verification link expiration
 - `FRONTEND_BASE_URL` & `CORS_ALLOWED_ORIGINS`: Frontend URL used in email reset links (`https://aayushbodh726-sketch.github.io/campuspulse-ai` for GitHub Pages) and allowed CORS origins (`https://aayushbodh726-sketch.github.io`)
 - `VITE_API_BASE_URL` & `VITE_APP_BASE_PATH`: Frontend build variables (for GitHub Pages, set `VITE_API_BASE_URL` to your deployed Spring Boot URL and `VITE_APP_BASE_PATH=/campuspulse-ai/`)
 - `APP_DEMO_SEED` & `APP_DEMO_DEFAULT_PASSWORD`: Optional local demo data seeding (`false` in `prod`)

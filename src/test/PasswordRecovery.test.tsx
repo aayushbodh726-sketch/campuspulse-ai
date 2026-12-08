@@ -148,4 +148,40 @@ describe('ForgotPasswordPage and ResetPasswordPage', () => {
     ).toBeInTheDocument();
     expect(ApiError).toBeDefined();
   });
+
+  it('displays clear delivery failure feedback when ForgotPasswordPage receives emailDelivery.sent=false', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            message: 'We could not deliver the email to student@outlook.com.',
+            emailDelivery: {
+              sent: false,
+              status: 'FAILED',
+              message:
+                'We could not deliver the email to student@outlook.com. Please verify the address is typed correctly and can receive external mail, then try again.',
+            },
+          }),
+          { status: 200, headers: { 'content-type': 'application/json' } }
+        )
+      )
+    );
+
+    render(
+      <MemoryRouter initialEntries={['/forgot-password']}>
+        <Routes>
+          <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    await user.type(screen.getByPlaceholderText('you@university.edu'), 'student@outlook.com');
+    await user.click(screen.getByRole('button', { name: /send reset link/i }));
+
+    expect(
+      await screen.findByText(/We could not deliver the email to student@outlook\.com/i)
+    ).toBeInTheDocument();
+  });
 });

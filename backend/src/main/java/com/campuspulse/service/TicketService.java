@@ -98,6 +98,12 @@ public class TicketService {
         AppUser requester = userRepository.findById(principal.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Authenticated requester not found"));
 
+        if (!requester.isEmailVerified()) {
+            throw new BusinessRuleException(
+                    "Please verify your email address before submitting a campus report. Check your inbox for the verification link."
+            );
+        }
+
         TicketCategory category = categoryRepository.findById(request.categoryId())
                 .orElseThrow(() -> new ResourceNotFoundException("Ticket category not found"));
 

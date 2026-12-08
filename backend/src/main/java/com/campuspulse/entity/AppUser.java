@@ -51,6 +51,12 @@ public class AppUser {
     @Column(name = "welcome_email_sent_at")
     private Instant welcomeEmailSentAt;
 
+    @Column(name = "email_verified", nullable = false)
+    private boolean emailVerified = false;
+
+    @Column(name = "email_verified_at")
+    private Instant emailVerifiedAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -157,6 +163,27 @@ public class AppUser {
 
     public void setWelcomeEmailSentAt(Instant welcomeEmailSentAt) {
         this.welcomeEmailSentAt = welcomeEmailSentAt;
+    }
+
+    public boolean isEmailVerified() {
+        return emailVerified;
+    }
+
+    public void setEmailVerified(boolean emailVerified) {
+        this.emailVerified = emailVerified;
+    }
+
+    public Instant getEmailVerifiedAt() {
+        return emailVerifiedAt;
+    }
+
+    public void setEmailVerifiedAt(Instant emailVerifiedAt) {
+        this.emailVerifiedAt = emailVerifiedAt;
+    }
+
+    public void markEmailVerified(Instant verifiedAt) {
+        this.emailVerified = true;
+        this.emailVerifiedAt = verifiedAt;
     }
 
     public Instant getCreatedAt() {

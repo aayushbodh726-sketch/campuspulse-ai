@@ -15,6 +15,12 @@ export type TicketStatus =
   | 'REOPENED'
   | 'CANCELLED';
 
+export interface EmailDeliveryOutcome {
+  sent: boolean;
+  status: 'SENT' | 'NOT_CONFIGURED' | 'FAILED';
+  message: string;
+}
+
 export interface AppUser {
   id: string;
   fullName: string;
@@ -23,6 +29,8 @@ export interface AppUser {
   departmentId: string | null;
   departmentName: string | null;
   active: boolean;
+  emailVerified: boolean;
+  emailVerifiedAt: string | null;
   createdAt: string;
 }
 
@@ -31,6 +39,7 @@ export interface AuthResponse {
   tokenType: string;
   expiresInSeconds: number;
   user: AppUser;
+  emailDelivery?: EmailDeliveryOutcome | null;
 }
 
 export interface Department {

@@ -70,6 +70,7 @@ public class DemoUserSeeder implements CommandLineRunner {
                 role,
                 department
         );
+        user.markEmailVerified(java.time.Instant.now());
         userRepository.save(user);
         log.info("Seeded development demo user: {} ({})", email, role);
     }

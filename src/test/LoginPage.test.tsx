@@ -97,4 +97,46 @@ describe('LoginPage authentication flow and form validation', () => {
     await user.click(screen.getByRole('button', { name: 'Register' }));
     expect(screen.queryByRole('link', { name: /forgot password\?/i })).not.toBeInTheDocument();
   });
+
+  it('accepts Outlook, Yahoo, Hotmail, Gmail, and university emails on registration while rejecting malformed syntax', async () => {
+    const user = userEvent.setup();
+    const firstRender = renderLoginPage('register');
+
+    await user.type(screen.getByPlaceholderText('e.g. Aayush Sharma'), 'Aayush Bodh');
+    await user.type(screen.getByPlaceholderText('you@university.edu'), 'invalid-email');
+    await user.type(screen.getByPlaceholderText(/min 8 chars/i), 'CampusPass1');
+    await user.click(screen.getByRole('button', { name: /create student account/i }));
+
+    expect(
+      screen.getByText(
+        'Please enter a valid email address (Gmail, Outlook, Yahoo, university, or custom domain).'
+      )
+    ).toBeInTheDocument();
+    expect(registerMock).not.toHaveBeenCalled();
+    firstRender.unmount();
+
+    registerMock.mockResolvedValue({ id: 'u-2', role: 'STUDENT', emailVerified: false });
+
+    const providers = [
+      'student@outlook.com',
+      'student@hotmail.com',
+      'student@yahoo.com',
+      'student@gmail.com',
+      'student@university.edu',
+    ];
+
+    for (const providerEmail of providers) {
+      const { unmount } = renderLoginPage('register');
+      await user.type(screen.getByPlaceholderText('e.g. Aayush Sharma'), 'Aayush Bodh');
+      await user.type(screen.getByPlaceholderText('you@university.edu'), providerEmail);
+      await user.type(screen.getByPlaceholderText(/min 8 chars/i), 'CampusPass1');
+      await user.click(screen.getByRole('button', { name: /create student account/i }));
+
+      await waitFor(() => {
+        expect(registerMock).toHaveBeenLastCalledWith('Aayush Bodh', providerEmail, 'CampusPass1');
+        expect(screen.getByText('Overview Destination')).toBeInTheDocument();
+      });
+      unmount();
+    }
+  });
 });
