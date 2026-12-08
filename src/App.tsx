@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  <BrowserRouter basename={import.meta.env.BASE_URL}>
+  BrowserRouter,
   Navigate,
   Outlet,
   Route,
@@ -141,7 +141,7 @@ const PublicAuthRoute: React.FC<{ mode: 'login' | 'register' }> = ({ mode }) => 
 
 export default function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
       <AppProvider>
         <Routes>
           <Route path="/login" element={<PublicAuthRoute mode="login" />} />
