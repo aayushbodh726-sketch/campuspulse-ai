@@ -259,7 +259,7 @@ describe('Staff & Admin Portal UI workflows and role boundaries', () => {
       last: true,
     });
 
-    // STAFF view: sees users, cannot create or edit roles
+    // STAFF view: sees read-only directory, no account-level security controls
     mockCurrentUser = staffUser;
     const { unmount } = render(
       <MemoryRouter initialEntries={['/admin']}>
@@ -270,17 +270,26 @@ describe('Staff & Admin Portal UI workflows and role boundaries', () => {
     );
 
     expect(await screen.findByText('Student User')).toBeInTheDocument();
+    expect(screen.getByText('Registered Users Directory')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Create Staff Account/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Save Access/i })).not.toBeInTheDocument();
+    // Only the role filter dropdown exists; zero per-user role/status mutation controls exist
+    expect(screen.getAllByRole('combobox')).toHaveLength(1);
     unmount();
 
-    // ADMIN view: can provision a new staff member
+    // ADMIN view: can provision a new staff member and manage user access
     mockCurrentUser = adminUser;
     vi.mocked(adminApi.createUser).mockResolvedValueOnce({
       ...staffUser,
       id: 'u-staff-new',
       fullName: 'Jordan Patel',
       email: 'jordan@university.edu',
+    });
+    vi.mocked(adminApi.updateUserAccess).mockResolvedValueOnce({
+      ...studentUser,
+      role: 'STAFF',
+      departmentId: 'dept-it',
+      departmentName: 'IT Services',
     });
 
     render(
@@ -292,6 +301,7 @@ describe('Staff & Admin Portal UI workflows and role boundaries', () => {
     );
 
     expect(await screen.findByRole('button', { name: /Create Staff Account/i })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Save Access/i }).length).toBeGreaterThanOrEqual(2);
     await user.click(screen.getByRole('button', { name: /Create Staff Account/i }));
 
     await user.type(screen.getByPlaceholderText(/Jordan Patel/i), 'Jordan Patel');
@@ -306,6 +316,16 @@ describe('Staff & Admin Portal UI workflows and role boundaries', () => {
         password: 'SecurePass1',
         role: 'STAFF',
         departmentId: null,
+      });
+    });
+
+    const saveButtons = await screen.findAllByRole('button', { name: /Save Access/i });
+    await user.click(saveButtons[0]);
+    await waitFor(() => {
+      expect(adminApi.updateUserAccess).toHaveBeenCalledWith(studentUser.id, {
+        role: 'STUDENT',
+        departmentId: null,
+        active: true,
       });
     });
   });

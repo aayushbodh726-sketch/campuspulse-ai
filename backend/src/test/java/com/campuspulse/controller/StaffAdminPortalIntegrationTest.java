@@ -205,7 +205,7 @@ class StaffAdminPortalIntegrationTest {
 
     @Test
     void preventsPrivilegeEscalationViaRegistrationAndBlocksStaffFromRoleMutations() throws Exception {
-        // Attempt to inject role=ADMIN into registration payload; backend ignores and always assigns STUDENT
+        // Attempt to inject role=ADMIN or role=STAFF into registration payload; backend ignores and always assigns STUDENT
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
@@ -217,7 +217,18 @@ class StaffAdminPortalIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.user.role").value("STUDENT"));
 
-        // Staff member cannot create staff/admin accounts or promote/revoke roles (403 Forbidden)
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "fullName", "Staff Wannabe",
+                                "email", "staffwannabe@outlook.com",
+                                "password", "CampusPass1",
+                                "role", "STAFF"
+                        ))))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.user.role").value("STUDENT"));
+
+        // Staff member cannot create staff, admin, or student accounts via /api/admin/users (403 Forbidden)
         mockMvc.perform(post("/api/admin/users")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + staffToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -225,11 +236,33 @@ class StaffAdminPortalIntegrationTest {
                                 "Unauthorized Staff", "unauth@university.edu", "SecurePass1", UserRole.STAFF, null))))
                 .andExpect(status().isForbidden());
 
+        mockMvc.perform(post("/api/admin/users")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + staffToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new PlatformDtos.CreateUserRequest(
+                                "Unauthorized Student", "unauthstu@university.edu", "SecurePass1", UserRole.STUDENT, null))))
+                .andExpect(status().isForbidden());
+
+        // Staff member cannot promote self to ADMIN, promote a student to STAFF, or deactivate an ADMIN (403 Forbidden)
         mockMvc.perform(patch("/api/admin/users/" + staffUser.getId())
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + staffToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
                                 new PlatformDtos.UpdateUserAccessRequest(UserRole.ADMIN, null, true))))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(patch("/api/admin/users/" + studentOne.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + staffToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new PlatformDtos.UpdateUserAccessRequest(UserRole.STAFF, itDept.getId(), true))))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(patch("/api/admin/users/" + adminUser.getId())
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + staffToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new PlatformDtos.UpdateUserAccessRequest(UserRole.STUDENT, null, false))))
                 .andExpect(status().isForbidden());
     }
 

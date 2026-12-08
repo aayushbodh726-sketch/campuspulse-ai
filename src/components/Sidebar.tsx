@@ -69,7 +69,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile, onO
     {
       id: 'admin',
       path: '/admin',
-      label: 'Users & access',
+      label: currentUser.role === 'ADMIN' ? 'Users & access' : 'User directory',
       icon: UserCheck,
       visible: currentUser.role === 'STAFF' || currentUser.role === 'ADMIN',
     },

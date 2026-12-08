@@ -207,10 +207,10 @@ export const AdminUsersView: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <span className="text-[11px] font-extrabold tracking-wider uppercase text-blue-600">
-            Directory &amp; Governance
+            {isAdmin ? 'Directory & Governance' : 'Campus Directory'}
           </span>
           <h2 className="font-display font-extrabold text-2xl sm:text-3xl text-[#152543]">
-            Registered Users &amp; Role Access
+            {isAdmin ? 'Registered Users & Role Access' : 'Registered Users Directory'}
           </h2>
           <p className="text-sm text-slate-500 mt-0.5">
             {isAdmin

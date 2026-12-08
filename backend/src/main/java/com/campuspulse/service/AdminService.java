@@ -24,6 +24,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -156,6 +157,8 @@ public class AdminService {
             PlatformDtos.CreateUserRequest request,
             UserPrincipal adminPrincipal
     ) {
+        requireAdminAuthority(adminPrincipal);
+
         String normalizedEmail = request.email().trim().toLowerCase(Locale.ROOT);
         if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
             throw new ConflictException("An account with this email address already exists");
@@ -196,6 +199,8 @@ public class AdminService {
             PlatformDtos.UpdateUserAccessRequest request,
             UserPrincipal adminPrincipal
     ) {
+        requireAdminAuthority(adminPrincipal);
+
         AppUser target = userRepository.findByIdWithDepartment(targetUserId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
@@ -255,5 +260,13 @@ public class AdminService {
         );
 
         return userMapper.toProfileResponse(saved);
+    }
+
+    private void requireAdminAuthority(UserPrincipal principal) {
+        if (principal == null || principal.getRole() != UserRole.ADMIN) {
+            throw new AccessDeniedException(
+                    "Only authorized ADMIN accounts can create staff accounts or modify user roles and access."
+            );
+        }
     }
 }

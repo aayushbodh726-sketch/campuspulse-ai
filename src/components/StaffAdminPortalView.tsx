@@ -342,7 +342,7 @@ export const StaffAdminPortalView: React.FC = () => {
             className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs shadow-xs cursor-pointer"
           >
             <Users className="w-3.5 h-3.5 text-blue-600" />
-            <span>Users &amp; Roles</span>
+            <span>{currentUser.role === 'ADMIN' ? 'Users & Roles' : 'User Directory'}</span>
           </button>
           <button
             type="button"

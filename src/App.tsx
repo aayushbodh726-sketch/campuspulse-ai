@@ -27,7 +27,7 @@ import { VerifyEmailPage } from './components/VerifyEmailPage';
 import { CheckCircle2, AlertCircle, X, Loader2, MailWarning, RefreshCw } from 'lucide-react';
 import { ApiError } from './api/client';
 
-const getPageTitle = (pathname: string): string => {
+const getPageTitle = (pathname: string, role?: string): string => {
   if (pathname.startsWith('/tickets/')) return 'Ticket details';
   switch (pathname) {
     case '/overview':
@@ -45,7 +45,7 @@ const getPageTitle = (pathname: string): string => {
     case '/portal':
       return 'Staff & Admin Portal';
     case '/admin':
-      return 'Users & access';
+      return role === 'ADMIN' ? 'Users & access' : 'User directory';
     default:
       return 'CampusPulse AI';
   }
@@ -130,7 +130,7 @@ const ProtectedLayout: React.FC = () => {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0 lg:pl-72">
         <Topbar
-          title={getPageTitle(location.pathname)}
+          title={getPageTitle(location.pathname, currentUser.role)}
           onOpenMobile={() => setMobileMenuOpen(true)}
           onOpenAuth={() => setAuthModalOpen(true)}
         />
