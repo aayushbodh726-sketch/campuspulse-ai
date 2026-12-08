@@ -116,12 +116,20 @@ export const OverviewView: React.FC = () => {
               <span>Ask CampusPulse AI →</span>
             </button>
             {canViewInsights && (
-              <button
-                onClick={() => navigate('/insights')}
-                className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs sm:text-sm border border-white/20 transition-colors cursor-pointer"
-              >
-                <span>View Pattern Insights</span>
-              </button>
+              <>
+                <button
+                  onClick={() => navigate('/portal')}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs sm:text-sm border border-white/25 transition-colors cursor-pointer"
+                >
+                  <span>Open Staff &amp; Admin Portal</span>
+                </button>
+                <button
+                  onClick={() => navigate('/insights')}
+                  className="flex items-center gap-2 px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs sm:text-sm border border-white/20 transition-colors cursor-pointer"
+                >
+                  <span>View Pattern Insights</span>
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -198,9 +206,7 @@ export const OverviewView: React.FC = () => {
                 <h3 className="font-display font-extrabold text-lg text-slate-800">
                   {currentUser.role === 'STUDENT'
                     ? 'Your recent tickets'
-                    : currentUser.role === 'STAFF'
-                    ? 'Assigned team tickets'
-                    : 'All recent tickets'}
+                    : 'All recent campus tickets'}
                 </h3>
                 <p className="text-xs text-slate-400">Latest activity in your current workspace</p>
               </div>

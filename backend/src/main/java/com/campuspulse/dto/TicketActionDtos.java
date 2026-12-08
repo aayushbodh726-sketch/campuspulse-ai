@@ -1,5 +1,6 @@
 package com.campuspulse.dto;
 
+import com.campuspulse.entity.TicketPriority;
 import com.campuspulse.entity.TicketStatus;
 import com.campuspulse.entity.UserRole;
 import jakarta.validation.constraints.NotBlank;
@@ -26,6 +27,16 @@ public final class TicketActionDtos {
     public record AssignStaffRequest(
             @NotNull(message = "Staff user ID is required")
             UUID staffId,
+
+            @Size(max = 500, message = "Note must not exceed 500 characters")
+            String note
+    ) {
+    }
+
+    public record TriageTicketRequest(
+            TicketPriority priority,
+            UUID departmentId,
+            UUID categoryId,
 
             @Size(max = 500, message = "Note must not exceed 500 characters")
             String note

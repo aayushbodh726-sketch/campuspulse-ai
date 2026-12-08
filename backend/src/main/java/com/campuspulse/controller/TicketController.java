@@ -13,7 +13,9 @@ import com.campuspulse.service.TicketService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -26,12 +28,13 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/tickets")
-@Tag(name = "Tickets", description = "Campus issue reporting, routing, assignment, comments, and workflow transitions")
+@Tag(name = "Tickets", description = "Campus issue reporting, routing, assignment, triage, comments, and export")
 public class TicketController {
 
     private final TicketService ticketService;
@@ -67,8 +70,29 @@ public class TicketController {
         ));
     }
 
+    @GetMapping(value = "/export", produces = "text/csv")
+    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
+    @Operation(summary = "Export filtered campus tickets as a CSV file (Staff and Admin)")
+    public ResponseEntity<byte[]> exportTicketsCsv(
+            @AuthenticationPrincipal UserPrincipal principal,
+            @RequestParam(required = false) TicketStatus status,
+            @RequestParam(required = false) TicketPriority priority,
+            @RequestParam(required = false) UUID categoryId,
+            @RequestParam(required = false) UUID departmentId,
+            @RequestParam(required = false) String search,
+            @RequestParam(defaultValue = "false") boolean includeDemo
+    ) {
+        String csv = ticketService.exportTicketsCsv(
+                principal, status, priority, categoryId, departmentId, search, includeDemo
+        );
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"campuspulse-tickets.csv\"")
+                .contentType(new MediaType("text", "csv", StandardCharsets.UTF_8))
+                .body(csv.getBytes(StandardCharsets.UTF_8));
+    }
+
     @GetMapping("/summary")
-    @Operation(summary = "Get personal or department-scoped ticket summary counts")
+    @Operation(summary = "Get personal or campus-scoped ticket summary counts")
     public ResponseEntity<PlatformDtos.TicketPersonalSummaryResponse> getSummary(
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam(defaultValue = "false") boolean includeDemo
@@ -78,7 +102,7 @@ public class TicketController {
 
     @GetMapping("/assignable-staff")
     @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
-    @Operation(summary = "List active staff members available for ticket assignment")
+    @Operation(summary = "List active staff and administrator accounts available for ticket assignment")
     public ResponseEntity<List<UserProfileResponse>> listAssignableStaff(
             @AuthenticationPrincipal UserPrincipal principal,
             @RequestParam(required = false) UUID departmentId
@@ -107,13 +131,24 @@ public class TicketController {
 
     @PatchMapping("/{id}/assign")
     @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
-    @Operation(summary = "Assign ticket to an active staff member in the ticket's department")
+    @Operation(summary = "Assign ticket to an active staff member or administrator")
     public ResponseEntity<TicketResponse> assignStaff(
             @PathVariable UUID id,
             @Valid @RequestBody TicketActionDtos.AssignStaffRequest request,
             @AuthenticationPrincipal UserPrincipal principal
     ) {
         return ResponseEntity.ok(ticketService.assignStaff(id, request, principal));
+    }
+
+    @PatchMapping("/{id}/triage")
+    @PreAuthorize("hasAnyRole('STAFF', 'ADMIN')")
+    @Operation(summary = "Update ticket priority, department, or category (Staff and Admin)")
+    public ResponseEntity<TicketResponse> triageTicket(
+            @PathVariable UUID id,
+            @Valid @RequestBody TicketActionDtos.TriageTicketRequest request,
+            @AuthenticationPrincipal UserPrincipal principal
+    ) {
+        return ResponseEntity.ok(ticketService.triageTicket(id, request, principal));
     }
 
     @PostMapping("/{id}/comments")

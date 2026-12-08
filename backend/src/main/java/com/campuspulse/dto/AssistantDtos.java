@@ -1,5 +1,6 @@
 package com.campuspulse.dto;
 
+import com.campuspulse.entity.TicketPriority;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -52,6 +53,32 @@ public final class AssistantDtos {
 
     public record InsightsBriefingResponse(
             String summary,
+            String model,
+            Instant generatedAt
+    ) {
+    }
+
+    public record CategorizeTicketRequest(
+            @NotBlank(message = "Issue title is required")
+            @Size(min = 3, max = 200, message = "Title must be between 3 and 200 characters")
+            String title,
+
+            @NotBlank(message = "Issue description is required")
+            @Size(min = 5, max = 4000, message = "Description must be between 5 and 4000 characters")
+            String description,
+
+            @Size(max = 200, message = "Location must not exceed 200 characters")
+            String location
+    ) {
+    }
+
+    public record CategorizeTicketResponse(
+            UUID categoryId,
+            String categoryName,
+            UUID departmentId,
+            String departmentName,
+            TicketPriority suggestedPriority,
+            String rationale,
             String model,
             Instant generatedAt
     ) {

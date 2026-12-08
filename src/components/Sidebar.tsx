@@ -60,11 +60,18 @@ export const Sidebar: React.FC<SidebarProps> = ({ mobileOpen, onCloseMobile, onO
     },
     { id: 'notices', path: '/notices', label: 'Campus notices', icon: Bell, visible: true },
     {
+      id: 'portal',
+      path: '/portal',
+      label: 'Staff & Admin Portal',
+      icon: ShieldCheck,
+      visible: currentUser.role === 'STAFF' || currentUser.role === 'ADMIN',
+    },
+    {
       id: 'admin',
       path: '/admin',
-      label: 'Admin & access',
-      icon: ShieldCheck,
-      visible: currentUser.role === 'ADMIN',
+      label: 'Users & access',
+      icon: UserCheck,
+      visible: currentUser.role === 'STAFF' || currentUser.role === 'ADMIN',
     },
   ].filter((item) => item.visible);
 

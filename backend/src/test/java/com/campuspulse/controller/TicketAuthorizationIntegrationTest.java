@@ -10,6 +10,7 @@ import com.campuspulse.entity.TicketImpact;
 import com.campuspulse.entity.TicketStatus;
 import com.campuspulse.entity.TicketUrgency;
 import com.campuspulse.entity.UserRole;
+import com.campuspulse.repository.AdminAuditLogRepository;
 import com.campuspulse.repository.AnnouncementRepository;
 import com.campuspulse.repository.AppUserRepository;
 import com.campuspulse.repository.CampusTicketRepository;
@@ -93,6 +94,9 @@ class TicketAuthorizationIntegrationTest {
     @Autowired
     private PasswordResetTokenRepository passwordResetTokenRepository;
 
+    @Autowired
+    private AdminAuditLogRepository adminAuditLogRepository;
+
     private Department itDept;
     private Department safetyDept;
     private TicketCategory wifiCategory;
@@ -112,6 +116,7 @@ class TicketAuthorizationIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        adminAuditLogRepository.deleteAll();
         historyRepository.deleteAll();
         notificationRepository.deleteAll();
         ticketRepository.deleteAll();
@@ -199,17 +204,11 @@ class TicketAuthorizationIntegrationTest {
                                 new TicketActionDtos.UpdateStatusRequest(TicketStatus.CANCELLED, "Not mine"))))
                 .andExpect(status().isForbidden());
 
-        // IT Staff cannot access or assign Campus Safety tickets
+        // Staff have campus-wide operational access across departments (e.g., IT Staff can view safety ticket)
         mockMvc.perform(get("/api/tickets/" + ticketId)
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + itStaffToken))
-                .andExpect(status().isForbidden());
-
-        mockMvc.perform(patch("/api/tickets/" + ticketId + "/assign")
-                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + itStaffToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(
-                                new TicketActionDtos.AssignStaffRequest(itStaff.getId(), "Cross-dept"))))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.departmentName").value("Campus Safety"));
 
         // Safety Staff received an unread notification on ticket creation
         MvcResult inboxResult = mockMvc.perform(get("/api/notifications")
@@ -320,19 +319,18 @@ class TicketAuthorizationIntegrationTest {
                     .andExpect(status().isCreated());
         }
 
-        // With 0 resolved tickets, averageResolutionHours is null (no fake fallback) and IT Staff sees only IT dept
+        // With 0 resolved tickets, averageResolutionHours is null (no fake fallback) and Staff sees all campus departments
         mockMvc.perform(get("/api/analytics/summary")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + itStaffToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalTickets").value(2))
                 .andExpect(jsonPath("$.averageResolutionHours").value(nullValue()))
-                .andExpect(jsonPath("$.departmentPerformance", hasSize(1)))
-                .andExpect(jsonPath("$.departmentPerformance[0].departmentName").value("IT Services"))
+                .andExpect(jsonPath("$.departmentPerformance", hasSize(2)))
                 .andExpect(jsonPath("$.recurringIssues", hasSize(1)))
                 .andExpect(jsonPath("$.recurringIssues[0].location").value("Block B Lab"))
                 .andExpect(jsonPath("$.recurringIssues[0].count").value(2));
 
-        // Admin sees both departments
+        // Admin also sees campus-wide analytics
         mockMvc.perform(get("/api/analytics/summary")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isOk())

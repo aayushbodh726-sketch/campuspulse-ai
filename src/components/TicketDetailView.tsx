@@ -9,6 +9,7 @@ import {
   MessageSquarePlus,
   UserPlus,
   AlertCircle,
+  SlidersHorizontal,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ticketsApi } from '../api/endpoints';
@@ -22,12 +23,12 @@ import {
   STATUS_LABELS,
   URGENCY_LABELS,
 } from '../services/ticketPolicy';
-import { AppUser, CampusTicket, TicketStatus } from '../types';
+import { AppUser, CampusTicket, TicketPriority, TicketStatus } from '../types';
 
 export const TicketDetailView: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { currentUser, showFlash, refreshSummary } = useApp();
+  const { currentUser, departments, showFlash, refreshSummary } = useApp();
 
   const [ticket, setTicket] = useState<CampusTicket | null>(null);
   const [assignableStaff, setAssignableStaff] = useState<AppUser[]>([]);
@@ -37,6 +38,9 @@ export const TicketDetailView: React.FC = () => {
   const [nextStatus, setNextStatus] = useState<TicketStatus | ''>('');
   const [updateNote, setUpdateNote] = useState('');
   const [selectedStaffId, setSelectedStaffId] = useState('');
+  const [triagePriority, setTriagePriority] = useState<TicketPriority>('MEDIUM');
+  const [triageDepartmentId, setTriageDepartmentId] = useState('');
+  const [triageNote, setTriageNote] = useState('');
   const [commentText, setCommentText] = useState('');
   const [savingAction, setSavingAction] = useState(false);
 
@@ -48,10 +52,12 @@ export const TicketDetailView: React.FC = () => {
       const data = await ticketsApi.getById(id);
       setTicket(data);
       setSelectedStaffId(data.assignedStaffId || '');
+      setTriagePriority(data.priority);
+      setTriageDepartmentId(data.departmentId);
 
       if (currentUser && (currentUser.role === 'STAFF' || currentUser.role === 'ADMIN')) {
         try {
-          const staffList = await ticketsApi.listAssignableStaff(data.departmentId);
+          const staffList = await ticketsApi.listAssignableStaff();
           setAssignableStaff(staffList);
         } catch {
           setAssignableStaff([]);
@@ -103,7 +109,7 @@ export const TicketDetailView: React.FC = () => {
   }
 
   const allowedStatuses = getAllowedTransitionsForRole(ticket.status, currentUser.role);
-  const canAssign = currentUser.role === 'STAFF' || currentUser.role === 'ADMIN';
+  const canManageTicket = currentUser.role === 'STAFF' || currentUser.role === 'ADMIN';
   const canComment = ticket.status !== 'CANCELLED';
 
   const handleStatusUpdate = async (e: React.FormEvent) => {
@@ -140,6 +146,37 @@ export const TicketDetailView: React.FC = () => {
       );
     } catch (err) {
       showFlash('error', err instanceof ApiError ? err.message : 'Unable to assign staff member.');
+    } finally {
+      setSavingAction(false);
+    }
+  };
+
+  const handleTriageUpdate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canManageTicket) return;
+
+    const priorityChanged = triagePriority !== ticket.priority;
+    const deptChanged = triageDepartmentId !== ticket.departmentId;
+    if (!priorityChanged && !deptChanged) {
+      showFlash('error', 'Select a new priority or department to apply triage changes.');
+      return;
+    }
+
+    setSavingAction(true);
+    try {
+      const updated = await ticketsApi.triage(ticket.id, {
+        priority: priorityChanged ? triagePriority : undefined,
+        departmentId: deptChanged ? triageDepartmentId : undefined,
+        note: triageNote.trim() || undefined,
+      });
+      setTicket(updated);
+      setTriagePriority(updated.priority);
+      setTriageDepartmentId(updated.departmentId);
+      setTriageNote('');
+      await refreshSummary();
+      showFlash('success', 'Ticket priority and department routing updated.');
+    } catch (err) {
+      showFlash('error', err instanceof ApiError ? err.message : 'Unable to update ticket triage.');
     } finally {
       setSavingAction(false);
     }
@@ -319,7 +356,7 @@ export const TicketDetailView: React.FC = () => {
             <div className="flex items-center gap-2 mb-6 pb-3 border-b border-slate-100">
               <History className="w-4 h-4 text-blue-600" />
               <h3 className="font-display font-extrabold text-lg text-slate-800">
-                Activity & Audit Timeline
+                Activity &amp; Audit Timeline
               </h3>
             </div>
 
@@ -396,20 +433,21 @@ export const TicketDetailView: React.FC = () => {
           )}
         </div>
 
-        {/* Right Panel: Status Update & Assignment */}
+        {/* Right Panel: Assignment, Triage & Status Update */}
         <div className="space-y-6">
-          {canAssign && assignableStaff.length > 0 && (
+          {canManageTicket && assignableStaff.length > 0 && (
             <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs">
               <div className="pb-3 border-b border-slate-100 mb-4">
                 <h3 className="font-display font-extrabold text-base text-slate-800">
-                  Assign Technician
+                  Assign Staff / Technician
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
-                  Assign an active staff member from {ticket.departmentName}.
+                  Assign an active staff or administrator account to handle this ticket.
                 </p>
               </div>
               <form onSubmit={handleAssignStaff} className="space-y-3">
                 <select
+                  aria-label="Assign staff member"
                   value={selectedStaffId}
                   onChange={(e) => setSelectedStaffId(e.target.value)}
                   className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700"
@@ -417,7 +455,8 @@ export const TicketDetailView: React.FC = () => {
                   <option value="">Select staff member…</option>
                   {assignableStaff.map((staff) => (
                     <option key={staff.id} value={staff.id}>
-                      {staff.fullName} ({staff.role})
+                      {staff.fullName} ({staff.role}
+                      {staff.departmentName ? ` · ${staff.departmentName}` : ''})
                     </option>
                   ))}
                 </select>
@@ -428,6 +467,78 @@ export const TicketDetailView: React.FC = () => {
                 >
                   <UserPlus className="w-3.5 h-3.5" />
                   <span>Assign Staff</span>
+                </button>
+              </form>
+            </div>
+          )}
+
+          {canManageTicket && (
+            <div className="bg-white rounded-2xl border border-slate-200/80 p-6 shadow-xs">
+              <div className="pb-3 border-b border-slate-100 mb-4">
+                <h3 className="font-display font-extrabold text-base text-slate-800">
+                  Priority &amp; Department Triage
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  Override SLA priority or route this ticket to another campus department.
+                </p>
+              </div>
+              <form onSubmit={handleTriageUpdate} noValidate className="space-y-3">
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
+                    Priority
+                  </label>
+                  <select
+                    aria-label="Ticket priority"
+                    value={triagePriority}
+                    onChange={(e) => setTriagePriority(e.target.value as TicketPriority)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+                  >
+                    {(Object.keys(PRIORITY_LABELS) as TicketPriority[]).map((p) => (
+                      <option key={p} value={p}>
+                        {PRIORITY_LABELS[p]}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
+                    Assigned Department
+                  </label>
+                  <select
+                    aria-label="Assigned department"
+                    value={triageDepartmentId}
+                    onChange={(e) => setTriageDepartmentId(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700"
+                  >
+                    {departments.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-700 mb-1">
+                    Triage Note (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={triageNote}
+                    onChange={(e) => setTriageNote(e.target.value)}
+                    placeholder="Reason for priority or routing change…"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs text-slate-700"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={savingAction}
+                  className="w-full py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <SlidersHorizontal className="w-3.5 h-3.5" />
+                  <span>Apply Triage</span>
                 </button>
               </form>
             </div>
@@ -452,6 +563,7 @@ export const TicketDetailView: React.FC = () => {
                       Next Status
                     </label>
                     <select
+                      aria-label="Next status"
                       value={nextStatus}
                       onChange={(e) => setNextStatus(e.target.value as TicketStatus)}
                       required

@@ -18,6 +18,7 @@ import { AssistantView } from './components/AssistantView';
 import { InsightsView } from './components/InsightsView';
 import { NoticesView } from './components/NoticesView';
 import { AdminUsersView } from './components/AdminUsersView';
+import { StaffAdminPortalView } from './components/StaffAdminPortalView';
 import { AuthModal } from './components/AuthModal';
 import { LoginPage } from './components/LoginPage';
 import { ForgotPasswordPage } from './components/ForgotPasswordPage';
@@ -41,8 +42,10 @@ const getPageTitle = (pathname: string): string => {
       return 'Campus insights';
     case '/notices':
       return 'Campus notices';
+    case '/portal':
+      return 'Staff & Admin Portal';
     case '/admin':
-      return 'Admin & access';
+      return 'Users & access';
     default:
       return 'CampusPulse AI';
   }
@@ -247,6 +250,7 @@ export default function App() {
             <Route path="/assistant" element={<AssistantView />} />
             <Route path="/insights" element={<InsightsView />} />
             <Route path="/notices" element={<NoticesView />} />
+            <Route path="/portal" element={<StaffAdminPortalView />} />
             <Route path="/admin" element={<AdminUsersView />} />
           </Route>
 

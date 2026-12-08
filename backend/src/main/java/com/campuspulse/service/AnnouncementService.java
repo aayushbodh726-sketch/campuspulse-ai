@@ -14,21 +14,26 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.UUID;
+
 @Service
 public class AnnouncementService {
 
     private final AnnouncementRepository announcementRepository;
     private final AppUserRepository userRepository;
     private final PlatformMapper platformMapper;
+    private final AuditLogService auditLogService;
 
     public AnnouncementService(
             AnnouncementRepository announcementRepository,
             AppUserRepository userRepository,
-            PlatformMapper platformMapper
+            PlatformMapper platformMapper,
+            AuditLogService auditLogService
     ) {
         this.announcementRepository = announcementRepository;
         this.userRepository = userRepository;
         this.platformMapper = platformMapper;
+        this.auditLogService = auditLogService;
     }
 
     @Transactional(readOnly = true)
@@ -56,6 +61,28 @@ public class AnnouncementService {
                 author
         );
         Announcement saved = announcementRepository.save(announcement);
+        auditLogService.record(
+                principal,
+                "CREATE_ANNOUNCEMENT",
+                "ANNOUNCEMENT",
+                saved.getId().toString(),
+                "Published notice '" + saved.getTitle() + "' (" + saved.getCategory() + ")"
+        );
         return platformMapper.toAnnouncementResponse(saved);
+    }
+
+    @Transactional
+    public void deleteAnnouncement(UUID id, UserPrincipal principal) {
+        Announcement announcement = announcementRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Announcement not found"));
+        String title = announcement.getTitle();
+        announcementRepository.delete(announcement);
+        auditLogService.record(
+                principal,
+                "DELETE_ANNOUNCEMENT",
+                "ANNOUNCEMENT",
+                id.toString(),
+                "Removed campus notice '" + title + "'"
+        );
     }
 }

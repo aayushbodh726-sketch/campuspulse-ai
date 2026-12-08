@@ -67,11 +67,7 @@ public class TicketPolicyService {
             return false;
         }
         return switch (role) {
-            case ADMIN -> true;
-            case STAFF -> to == TicketStatus.ACKNOWLEDGED
-                    || to == TicketStatus.IN_PROGRESS
-                    || to == TicketStatus.RESOLVED
-                    || to == TicketStatus.CANCELLED;
+            case STAFF, ADMIN -> true;
             case STUDENT -> (from == TicketStatus.SUBMITTED && to == TicketStatus.CANCELLED)
                     || ((from == TicketStatus.RESOLVED || from == TicketStatus.CLOSED)
                     && (to == TicketStatus.CLOSED || to == TicketStatus.REOPENED));

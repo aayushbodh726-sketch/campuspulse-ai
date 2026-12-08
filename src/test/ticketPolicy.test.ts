@@ -30,6 +30,10 @@ describe('ticketPolicy', () => {
       'IN_PROGRESS',
       'CANCELLED',
     ]);
+    expect(getAllowedTransitionsForRole('RESOLVED', 'STAFF')).toEqual([
+      'CLOSED',
+      'REOPENED',
+    ]);
     expect(getAllowedTransitionsForRole('SUBMITTED', 'ADMIN')).toEqual([
       'ACKNOWLEDGED',
       'IN_PROGRESS',

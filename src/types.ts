@@ -208,3 +208,47 @@ export interface InsightsBriefingResponse {
   generatedAt: string;
 }
 
+export interface AdminAuditLog {
+  id: string;
+  actorId: string | null;
+  actorEmail: string;
+  actorRole: string;
+  action: string;
+  targetType: string;
+  targetId: string | null;
+  details: string | null;
+  createdAt: string;
+}
+
+export interface AdminDashboardSummary {
+  totalUsers: number;
+  totalStudents: number;
+  totalStaff: number;
+  totalAdmins: number;
+  activeUsers: number;
+  verifiedUsers: number;
+  totalTickets: number;
+  openTickets: number;
+  pendingTickets: number;
+  inProgressTickets: number;
+  resolvedTickets: number;
+  criticalTickets: number;
+  highTickets: number;
+  criticalAndHighTickets: number;
+  overdueTickets: number;
+  analytics: AnalyticsSummary;
+  recentTickets: CampusTicket[];
+  recentAuditLogs: AdminAuditLog[];
+}
+
+export interface AiCategorizeResponse {
+  categoryId: string;
+  categoryName: string;
+  departmentId: string;
+  departmentName: string;
+  suggestedPriority: TicketPriority;
+  rationale: string;
+  model: string;
+  generatedAt: string;
+}
+

@@ -10,6 +10,7 @@ import com.campuspulse.entity.TicketImpact;
 import com.campuspulse.entity.TicketUrgency;
 import com.campuspulse.entity.UserRole;
 import com.campuspulse.exception.UpstreamServiceException;
+import com.campuspulse.repository.AdminAuditLogRepository;
 import com.campuspulse.repository.AnnouncementRepository;
 import com.campuspulse.repository.AppUserRepository;
 import com.campuspulse.repository.CampusFaqRepository;
@@ -103,6 +104,9 @@ class AssistantControllerIntegrationTest {
     @Autowired
     private CampusFaqRepository faqRepository;
 
+    @Autowired
+    private AdminAuditLogRepository adminAuditLogRepository;
+
     @MockitoBean
     private GeminiGateway geminiGateway;
 
@@ -114,6 +118,7 @@ class AssistantControllerIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        adminAuditLogRepository.deleteAll();
         historyRepository.deleteAll();
         notificationRepository.deleteAll();
         ticketRepository.deleteAll();
@@ -297,7 +302,7 @@ class AssistantControllerIntegrationTest {
 
         when(geminiGateway.generateContent(anyString(), anyList()))
                 .thenReturn(new GeminiGateway.GeminiResult(
-                        "1. IT Services currently has 1 open ticket and 0 overdue.\n2. All volume is in IT & Wi-Fi.\n3. No 90-day recurring clusters yet.",
+                        "1. Campus currently has 2 open tickets and 0 overdue.\n2. Volume is split between IT & Wi-Fi and Campus Safety.\n3. No 90-day recurring clusters yet.",
                         "gemini-4-hydrogen"
                 ));
 
@@ -313,7 +318,38 @@ class AssistantControllerIntegrationTest {
 
         String metricsPrompt = turnsCaptor.getValue().get(0).text();
         assertThat(metricsPrompt).contains("IT Services");
-        assertThat(metricsPrompt).contains("Total tickets: 1");
-        assertThat(metricsPrompt).doesNotContain("Campus Safety");
+        assertThat(metricsPrompt).contains("Campus Safety");
+        assertThat(metricsPrompt).contains("Total tickets: 2");
+    }
+
+    @Test
+    void categorizesTicketsForStaffAndRejectsStudents() throws Exception {
+        AssistantDtos.CategorizeTicketRequest request = new AssistantDtos.CategorizeTicketRequest(
+                "Core Wi-Fi Router Down",
+                "Whole academic wing cannot connect to campus wireless.",
+                "Science Hall"
+        );
+
+        mockMvc.perform(post("/api/assistant/categorize")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + studentAToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isForbidden());
+
+        when(geminiGateway.generateContent(anyString(), anyList()))
+                .thenReturn(new GeminiGateway.GeminiResult(
+                        "{\"categorySlug\":\"it-wifi\",\"suggestedPriority\":\"HIGH\",\"rationale\":\"Campus-wide wireless disruption routes to IT Services.\"}",
+                        "gemini-4-hydrogen"
+                ));
+
+        mockMvc.perform(post("/api/assistant/categorize")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + itStaffToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.categorySlug").doesNotExist())
+                .andExpect(jsonPath("$.categoryName").value("IT & Wi-Fi"))
+                .andExpect(jsonPath("$.departmentName").value("IT Services"))
+                .andExpect(jsonPath("$.suggestedPriority").value("HIGH"));
     }
 }
