@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import {
-  BrowserRouter,
+  <BrowserRouter basename={import.meta.env.BASE_URL}>
   Navigate,
   Outlet,
   Route,
