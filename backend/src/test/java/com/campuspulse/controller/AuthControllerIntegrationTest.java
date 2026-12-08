@@ -5,6 +5,7 @@ import com.campuspulse.dto.RegisterRequest;
 import com.campuspulse.entity.AppUser;
 import com.campuspulse.entity.UserRole;
 import com.campuspulse.repository.AppUserRepository;
+import com.campuspulse.repository.PasswordResetTokenRepository;
 import com.campuspulse.repository.RevokedTokenRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -44,10 +45,14 @@ class AuthControllerIntegrationTest {
     private RevokedTokenRepository revokedTokenRepository;
 
     @Autowired
+    private PasswordResetTokenRepository passwordResetTokenRepository;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     @BeforeEach
     void setUp() {
+        passwordResetTokenRepository.deleteAll();
         revokedTokenRepository.deleteAll();
         userRepository.deleteAll();
     }
@@ -98,6 +103,10 @@ class AuthControllerIntegrationTest {
 
     @Test
     void loginMeAndLogoutRevokesTokenAndBlocksReuse() throws Exception {
+        // Unauthenticated request to protected route returns 401
+        mockMvc.perform(get("/api/auth/me"))
+                .andExpect(status().isUnauthorized());
+
         userRepository.save(new AppUser(
                 "Student User",
                 "student@university.edu",

@@ -86,4 +86,15 @@ describe('LoginPage authentication flow and form validation', () => {
       expect(screen.getByText('Overview Destination')).toBeInTheDocument();
     });
   });
+
+  it('shows Forgot Password? link in Sign In mode and hides it in Register mode', async () => {
+    const user = userEvent.setup();
+    renderLoginPage('login');
+
+    const forgotLink = screen.getByRole('link', { name: /forgot password\?/i });
+    expect(forgotLink).toHaveAttribute('href', '/forgot-password');
+
+    await user.click(screen.getByRole('button', { name: 'Register' }));
+    expect(screen.queryByRole('link', { name: /forgot password\?/i })).not.toBeInTheDocument();
+  });
 });

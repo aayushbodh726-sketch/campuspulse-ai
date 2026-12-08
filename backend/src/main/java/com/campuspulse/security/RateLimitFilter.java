@@ -99,7 +99,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     private int resolveLimitForPath(String path) {
-        if (path.startsWith("/api/auth/login") || path.startsWith("/api/auth/register")) {
+        if (path.startsWith("/api/auth/login")
+                || path.startsWith("/api/auth/register")
+                || path.startsWith("/api/auth/forgot-password")
+                || path.startsWith("/api/auth/reset-password")) {
             return authMaxRequestsPerMinute;
         }
         if (path.startsWith("/api/assistant")) {

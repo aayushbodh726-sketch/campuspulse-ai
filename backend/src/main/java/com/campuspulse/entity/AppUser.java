@@ -45,6 +45,12 @@ public class AppUser {
     @Column(nullable = false)
     private boolean active = true;
 
+    @Column(name = "token_version", nullable = false)
+    private long tokenVersion = 0L;
+
+    @Column(name = "welcome_email_sent_at")
+    private Instant welcomeEmailSentAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -131,6 +137,26 @@ public class AppUser {
 
     public void setActive(boolean active) {
         this.active = active;
+    }
+
+    public long getTokenVersion() {
+        return tokenVersion;
+    }
+
+    public void setTokenVersion(long tokenVersion) {
+        this.tokenVersion = tokenVersion;
+    }
+
+    public void incrementTokenVersion() {
+        this.tokenVersion = this.tokenVersion + 1L;
+    }
+
+    public Instant getWelcomeEmailSentAt() {
+        return welcomeEmailSentAt;
+    }
+
+    public void setWelcomeEmailSentAt(Instant welcomeEmailSentAt) {
+        this.welcomeEmailSentAt = welcomeEmailSentAt;
     }
 
     public Instant getCreatedAt() {

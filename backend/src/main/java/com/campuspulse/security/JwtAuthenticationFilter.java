@@ -72,7 +72,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             if (email != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 UserDetails userDetails = userDetailsService.loadUserByUsername(email);
-                if (userDetails.isEnabled()) {
+                Number verClaim = claims.get("ver", Number.class);
+                long tokenVersion = verClaim != null ? verClaim.longValue() : 0L;
+                boolean versionMatches = !(userDetails instanceof UserPrincipal principal)
+                        || tokenVersion == principal.getTokenVersion();
+
+                if (userDetails.isEnabled() && versionMatches) {
                     UsernamePasswordAuthenticationToken authentication =
                             new UsernamePasswordAuthenticationToken(
                                     userDetails,
@@ -81,6 +86,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                             );
                     authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                     SecurityContextHolder.getContext().setAuthentication(authentication);
+                } else if (!versionMatches) {
+                    log.debug("Rejected superseded JWT token for email={}", email);
+                    SecurityContextHolder.clearContext();
                 }
             }
         } catch (JwtException | IllegalArgumentException ex) {

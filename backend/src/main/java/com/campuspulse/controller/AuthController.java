@@ -1,8 +1,11 @@
 package com.campuspulse.controller;
 
 import com.campuspulse.dto.AuthResponse;
+import com.campuspulse.dto.ForgotPasswordRequest;
 import com.campuspulse.dto.LoginRequest;
+import com.campuspulse.dto.MessageResponse;
 import com.campuspulse.dto.RegisterRequest;
+import com.campuspulse.dto.ResetPasswordRequest;
 import com.campuspulse.dto.UserProfileResponse;
 import com.campuspulse.security.UserPrincipal;
 import com.campuspulse.service.AuthService;
@@ -22,7 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/auth")
-@Tag(name = "Authentication", description = "Registration, JWT login, profile, and logout token revocation")
+@Tag(name = "Authentication", description = "Registration, JWT login, password recovery, profile, and logout token revocation")
 public class AuthController {
 
     private final AuthService authService;
@@ -41,6 +44,18 @@ public class AuthController {
     @Operation(summary = "Authenticate with email and password to receive a JWT access token")
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {
         return ResponseEntity.ok(authService.login(request));
+    }
+
+    @PostMapping("/forgot-password")
+    @Operation(summary = "Request a single-use password reset link via email")
+    public ResponseEntity<MessageResponse> forgotPassword(@Valid @RequestBody ForgotPasswordRequest request) {
+        return ResponseEntity.ok(authService.forgotPassword(request));
+    }
+
+    @PostMapping("/reset-password")
+    @Operation(summary = "Reset password using a valid single-use reset token")
+    public ResponseEntity<MessageResponse> resetPassword(@Valid @RequestBody ResetPasswordRequest request) {
+        return ResponseEntity.ok(authService.resetPassword(request));
     }
 
     @GetMapping("/me")

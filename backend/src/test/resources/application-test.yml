@@ -12,7 +12,15 @@ spring:
 
 app:
   cors:
-    allowed-origins: http://localhost:3000
+    allowed-origins: http://localhost:3000,https://aayushbodh726-sketch.github.io
+  frontend:
+    base-url: http://localhost:3000
+  mail:
+    enabled: true
+    from: campuspulse@test.local
+    from-name: CampusPulse AI
+  auth:
+    reset-token-expiration-minutes: 30
   jwt:
     secret: dGVzdC1qd3Qtc2VjcmV0LWZvci1qdW5pdC10ZXN0cy1vbmx5LTI1Ni1iaXRz
     expiration-ms: 3600000

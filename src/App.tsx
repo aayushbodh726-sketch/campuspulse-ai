@@ -20,6 +20,8 @@ import { NoticesView } from './components/NoticesView';
 import { AdminUsersView } from './components/AdminUsersView';
 import { AuthModal } from './components/AuthModal';
 import { LoginPage } from './components/LoginPage';
+import { ForgotPasswordPage } from './components/ForgotPasswordPage';
+import { ResetPasswordPage } from './components/ResetPasswordPage';
 import { CheckCircle2, AlertCircle, X, Loader2 } from 'lucide-react';
 
 const getPageTitle = (pathname: string): string => {
@@ -139,13 +141,26 @@ const PublicAuthRoute: React.FC<{ mode: 'login' | 'register' }> = ({ mode }) => 
   return <LoginPage initialMode={mode} />;
 };
 
+const PublicForgotRoute: React.FC = () => {
+  const { currentUser, authChecking } = useApp();
+  if (authChecking) {
+    return <AuthGateLoader />;
+  }
+  if (currentUser) {
+    return <Navigate to="/overview" replace />;
+  }
+  return <ForgotPasswordPage />;
+};
+
 export default function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
       <AppProvider>
         <Routes>
           <Route path="/login" element={<PublicAuthRoute mode="login" />} />
           <Route path="/register" element={<PublicAuthRoute mode="register" />} />
+          <Route path="/forgot-password" element={<PublicForgotRoute />} />
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
 
           <Route element={<ProtectedLayout />}>
             <Route path="/overview" element={<OverviewView />} />

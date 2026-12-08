@@ -33,6 +33,16 @@ export interface RegisterPayload {
   password: string;
 }
 
+export interface ResetPasswordPayload {
+  token: string;
+  newPassword: string;
+  confirmPassword: string;
+}
+
+export interface MessageResponse {
+  message: string;
+}
+
 export interface CreateTicketPayload {
   categoryId: string;
   title: string;
@@ -74,6 +84,20 @@ export const authApi = {
 
   register: (payload: RegisterPayload) =>
     apiRequest<AuthResponse>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      skipAuthRedirect: true,
+    }),
+
+  forgotPassword: (email: string) =>
+    apiRequest<MessageResponse>('/api/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+      skipAuthRedirect: true,
+    }),
+
+  resetPassword: (payload: ResetPasswordPayload) =>
+    apiRequest<MessageResponse>('/api/auth/reset-password', {
       method: 'POST',
       body: JSON.stringify(payload),
       skipAuthRedirect: true,
