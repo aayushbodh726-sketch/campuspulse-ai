@@ -12,8 +12,10 @@ import com.campuspulse.entity.TicketUrgency;
 import com.campuspulse.entity.UserRole;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
 import org.springframework.boot.test.autoconfigure.orm.jpa.DataJpaTest;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -22,7 +24,11 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @DataJpaTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
+@TestPropertySource(properties = {
+        "spring.datasource.url=jdbc:h2:mem:campuspulse_repo_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1"
+})
 class TicketRepositoryTest {
 
     @Autowired
@@ -42,12 +48,14 @@ class TicketRepositoryTest {
 
     @Test
     void persistsTicketRelationshipsHistoryAndCountsOverdueTickets() {
-        Department itDept = departmentRepository.save(
-                new Department("IT Services", "it-services", "Campus Wi-Fi and computer labs")
-        );
-        TicketCategory wifiCategory = categoryRepository.save(
-                new TicketCategory("IT & Wi-Fi", "it-wifi", itDept)
-        );
+        Department itDept = departmentRepository.findBySlug("it-services")
+                .orElseGet(() -> departmentRepository.save(
+                        new Department("IT Services", "it-services", "Campus Wi-Fi and computer labs")
+                ));
+        TicketCategory wifiCategory = categoryRepository.findBySlug("it-wifi")
+                .orElseGet(() -> categoryRepository.save(
+                        new TicketCategory("IT & Wi-Fi", "it-wifi", itDept)
+                ));
         AppUser student = userRepository.save(
                 new AppUser("Aayush Student", "aayush@campus.edu", "hashed-pw", UserRole.STUDENT, null)
         );

@@ -15,6 +15,7 @@ import com.campuspulse.entity.TicketCategory;
 import com.campuspulse.entity.TicketImpact;
 import com.campuspulse.entity.TicketUrgency;
 import com.campuspulse.entity.UserRole;
+import com.campuspulse.repository.AdminAuditLogRepository;
 import com.campuspulse.repository.AnnouncementRepository;
 import com.campuspulse.repository.AppUserRepository;
 import com.campuspulse.repository.CampusTicketRepository;
@@ -35,16 +36,21 @@ import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -70,6 +76,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@Import(PasswordResetAndEmailIntegrationTest.TestMailConfig.class)
+@TestPropertySource(properties = {
+        "spring.datasource.url=jdbc:h2:mem:campuspulse_mail_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1"
+})
 class PasswordResetAndEmailIntegrationTest {
 
     private static final Pattern TOKEN_PATTERN = Pattern.compile("token=([A-Za-z0-9_-]+)");
@@ -113,13 +123,28 @@ class PasswordResetAndEmailIntegrationTest {
     @Autowired
     private PasswordEncoder passwordEncoder;
 
-    @MockitoBean
+    @Autowired
+    private AdminAuditLogRepository adminAuditLogRepository;
+
+    @Autowired
     private JavaMailSender javaMailSender;
 
     private TicketCategory wifiCategory;
 
+    @TestConfiguration
+    static class TestMailConfig {
+        @Bean
+        @Primary
+        JavaMailSender javaMailSender() {
+            return Mockito.mock(JavaMailSender.class);
+        }
+    }
+
     @BeforeEach
     void setUp() {
+        Mockito.reset(javaMailSender);
+
+        adminAuditLogRepository.deleteAll();
         historyRepository.deleteAll();
         notificationRepository.deleteAll();
         ticketRepository.deleteAll();

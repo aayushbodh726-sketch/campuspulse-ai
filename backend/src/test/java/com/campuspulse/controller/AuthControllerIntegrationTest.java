@@ -4,10 +4,15 @@ import com.campuspulse.dto.LoginRequest;
 import com.campuspulse.dto.RegisterRequest;
 import com.campuspulse.entity.AppUser;
 import com.campuspulse.entity.UserRole;
+import com.campuspulse.repository.AdminAuditLogRepository;
+import com.campuspulse.repository.AnnouncementRepository;
 import com.campuspulse.repository.AppUserRepository;
+import com.campuspulse.repository.CampusTicketRepository;
 import com.campuspulse.repository.EmailVerificationTokenRepository;
+import com.campuspulse.repository.NotificationRepository;
 import com.campuspulse.repository.PasswordResetTokenRepository;
 import com.campuspulse.repository.RevokedTokenRepository;
+import com.campuspulse.repository.TicketHistoryRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,10 +57,30 @@ class AuthControllerIntegrationTest {
     private EmailVerificationTokenRepository emailVerificationTokenRepository;
 
     @Autowired
+    private AdminAuditLogRepository adminAuditLogRepository;
+
+    @Autowired
+    private TicketHistoryRepository historyRepository;
+
+    @Autowired
+    private NotificationRepository notificationRepository;
+
+    @Autowired
+    private CampusTicketRepository ticketRepository;
+
+    @Autowired
+    private AnnouncementRepository announcementRepository;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     @BeforeEach
     void setUp() {
+        adminAuditLogRepository.deleteAll();
+        historyRepository.deleteAll();
+        notificationRepository.deleteAll();
+        ticketRepository.deleteAll();
+        announcementRepository.deleteAll();
         emailVerificationTokenRepository.deleteAll();
         passwordResetTokenRepository.deleteAll();
         revokedTokenRepository.deleteAll();

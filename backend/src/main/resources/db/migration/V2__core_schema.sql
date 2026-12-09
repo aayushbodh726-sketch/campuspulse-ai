@@ -6,24 +6,24 @@ CREATE SEQUENCE IF NOT EXISTS ticket_number_seq START WITH 1001 INCREMENT BY 1;
 
 -- 1. Departments
 CREATE TABLE departments (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     name VARCHAR(120) NOT NULL UNIQUE,
     slug VARCHAR(80) NOT NULL UNIQUE,
     description TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
 
 -- 2. Users
 CREATE TABLE users (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     full_name VARCHAR(120) NOT NULL,
     email VARCHAR(180) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
     role VARCHAR(20) NOT NULL CHECK (role IN ('STUDENT', 'STAFF', 'ADMIN')),
     department_id UUID REFERENCES departments(id) ON DELETE SET NULL,
-    active BOOLEAN NOT NULL DEFAULT TRUE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    active BOOLEAN DEFAULT TRUE NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
 
 CREATE INDEX idx_users_email ON users(email);
@@ -32,7 +32,7 @@ CREATE INDEX idx_users_department_id ON users(department_id);
 
 -- 3. Categories (each category automatically routes to a department)
 CREATE TABLE categories (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     name VARCHAR(120) NOT NULL UNIQUE,
     slug VARCHAR(80) NOT NULL UNIQUE,
     department_id UUID NOT NULL REFERENCES departments(id) ON DELETE RESTRICT
@@ -42,7 +42,7 @@ CREATE INDEX idx_categories_department_id ON categories(department_id);
 
 -- 4. Tickets
 CREATE TABLE tickets (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     ticket_number VARCHAR(32) NOT NULL UNIQUE,
     requester_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
     category_id UUID NOT NULL REFERENCES categories(id) ON DELETE RESTRICT,
@@ -55,11 +55,11 @@ CREATE TABLE tickets (
     urgency VARCHAR(20) NOT NULL CHECK (urgency IN ('ROUTINE', 'SOON', 'URGENT')),
     priority VARCHAR(20) NOT NULL CHECK (priority IN ('LOW', 'MEDIUM', 'HIGH', 'CRITICAL')),
     status VARCHAR(20) NOT NULL CHECK (status IN ('SUBMITTED', 'ACKNOWLEDGED', 'IN_PROGRESS', 'RESOLVED', 'CLOSED', 'REOPENED', 'CANCELLED')),
-    is_demo BOOLEAN NOT NULL DEFAULT FALSE,
-    resolution_deadline TIMESTAMPTZ NOT NULL,
-    resolved_at TIMESTAMPTZ,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    is_demo BOOLEAN DEFAULT FALSE NOT NULL,
+    resolution_deadline TIMESTAMP WITH TIME ZONE NOT NULL,
+    resolved_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
 
 CREATE INDEX idx_tickets_ticket_number ON tickets(ticket_number);
@@ -73,57 +73,57 @@ CREATE INDEX idx_tickets_recurring_lookup ON tickets(category_id, location, crea
 
 -- 5. Ticket History (immutable audit log)
 CREATE TABLE ticket_history (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     ticket_id UUID NOT NULL REFERENCES tickets(id) ON DELETE CASCADE,
     actor_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
     previous_status VARCHAR(20) CHECK (previous_status IN ('SUBMITTED', 'ACKNOWLEDGED', 'IN_PROGRESS', 'RESOLVED', 'CLOSED', 'REOPENED', 'CANCELLED')),
     new_status VARCHAR(20) NOT NULL CHECK (new_status IN ('SUBMITTED', 'ACKNOWLEDGED', 'IN_PROGRESS', 'RESOLVED', 'CLOSED', 'REOPENED', 'CANCELLED')),
     note TEXT,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
 
 CREATE INDEX idx_ticket_history_ticket_id ON ticket_history(ticket_id, created_at ASC);
 
 -- 6. Announcements (campus notices)
 CREATE TABLE announcements (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     title VARCHAR(200) NOT NULL,
     content TEXT NOT NULL,
-    category VARCHAR(60) NOT NULL DEFAULT 'Guidance',
+    category VARCHAR(60) DEFAULT 'Guidance' NOT NULL,
     author_id UUID REFERENCES users(id) ON DELETE SET NULL,
-    published_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    published_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
 
 CREATE INDEX idx_announcements_published_at ON announcements(published_at DESC);
 
 -- 7. Notifications
 CREATE TABLE notifications (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     title VARCHAR(180) NOT NULL,
     message TEXT NOT NULL,
-    is_read BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    is_read BOOLEAN DEFAULT FALSE NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
 
 CREATE INDEX idx_notifications_user_unread ON notifications(user_id, is_read, created_at DESC);
 
 -- 8. Verified Campus FAQs (grounding context for Gemini Assistant)
 CREATE TABLE campus_faqs (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     question VARCHAR(300) NOT NULL UNIQUE,
     answer TEXT NOT NULL,
     category VARCHAR(80) NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
 
 -- 9. Revoked JWT Tokens (server-side logout invalidation)
 CREATE TABLE revoked_tokens (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id UUID DEFAULT gen_random_uuid() PRIMARY KEY,
     token_jti VARCHAR(120) NOT NULL UNIQUE,
-    expires_at TIMESTAMPTZ NOT NULL,
-    revoked_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL,
+    revoked_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
 
 CREATE INDEX idx_revoked_tokens_jti ON revoked_tokens(token_jti);

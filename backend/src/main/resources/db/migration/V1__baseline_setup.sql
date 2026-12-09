@@ -1,4 +1,4 @@
 -- Phase 2 Baseline Migration
--- Ensures PostgreSQL cryptographic UUID extension is available before Phase 3 schema migrations.
+-- PostgreSQL 13+ (including 16) and H2 MODE=PostgreSQL provide gen_random_uuid() natively.
 
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
+SELECT 1;

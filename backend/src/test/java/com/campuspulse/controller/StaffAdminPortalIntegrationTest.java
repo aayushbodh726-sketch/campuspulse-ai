@@ -352,6 +352,26 @@ class StaffAdminPortalIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("RESOLVED"));
 
+        // Regression check: STAFF must NOT be allowed to close a RESOLVED ticket (403 Forbidden), whereas ADMIN can
+        mockMvc.perform(patch("/api/tickets/" + ticket1Id + "/status")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + staffToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new TicketActionDtos.UpdateStatusRequest(TicketStatus.CLOSED, "Staff attempt close"))))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(patch("/api/tickets/" + ticket1Id + "/status")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                new TicketActionDtos.UpdateStatusRequest(TicketStatus.CLOSED, "Admin verified closure"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CLOSED"));
+
+        assertThat(adminAuditLogRepository.findAll())
+                .anyMatch(log -> "UPDATE_TICKET_STATUS".equals(log.getAction())
+                        && log.getDetails().contains("RESOLVED -> CLOSED"));
+
         // Staff manages notices (create & delete)
         MvcResult noticeRes = mockMvc.perform(post("/api/announcements")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + staffToken)
