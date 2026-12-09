@@ -1,3 +1,4 @@
+
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
@@ -5,7 +6,7 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
-    base: process.env.VITE_APP_BASE_PATH || '/',
+    base: process.env.VITE_APP_BASE_PATH || '/campuspulse-ai/',
     plugins: [react(), tailwindcss()],
     resolve: {
       alias: {
