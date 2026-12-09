@@ -6,6 +6,7 @@ COPY package.json package-lock.json* ./
 RUN npm ci
 
 COPY index.html tsconfig.json vite.config.ts metadata.json ./
+COPY public ./public
 COPY src ./src
 
 ARG VITE_API_BASE_URL=

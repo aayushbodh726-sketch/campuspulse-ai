@@ -131,9 +131,7 @@ export const InsightsView: React.FC = () => {
           Campus Insights & Patterns
         </h2>
         <p className="text-sm text-slate-500 mt-0.5">
-          {currentUser.role === 'STAFF'
-            ? `Department-scoped analytics for ${currentUser.departmentName || 'your team'}.`
-            : 'Platform-wide service analytics and recurring pattern detection to guide lasting fixes.'}
+          Platform-wide service analytics and recurring pattern detection to guide lasting campus fixes.
         </p>
       </div>
 
@@ -311,11 +309,7 @@ export const InsightsView: React.FC = () => {
           <div className="mt-4 p-4 rounded-xl bg-slate-50 border border-slate-200/70 text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">
             {briefing.summary}
             <div className="mt-2 text-[10px] text-slate-400">
-              Generated at {new Date(briefing.generatedAt).toLocaleTimeString()} · Scoped to{' '}
-              {currentUser.role === 'STAFF'
-                ? currentUser.departmentName || 'Department'
-                : 'Campus-wide'}{' '}
-              metrics
+              Generated at {new Date(briefing.generatedAt).toLocaleTimeString()} · Scoped to Campus-wide metrics
             </div>
           </div>
         )}

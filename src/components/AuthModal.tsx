@@ -1,7 +1,19 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { X, Shield, Briefcase, GraduationCap, LogOut, Mail, Building } from 'lucide-react';
+import {
+  X,
+  Shield,
+  Briefcase,
+  GraduationCap,
+  LogOut,
+  Mail,
+  Building,
+  CheckCircle2,
+  AlertCircle,
+  Loader2,
+} from 'lucide-react';
 import { useApp } from '../context/AppContext';
+import { ApiError } from '../api/client';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -9,8 +21,13 @@ interface AuthModalProps {
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
-  const { currentUser, logout } = useApp();
+  const { currentUser, logout, resendVerificationEmail } = useApp();
   const navigate = useNavigate();
+  const [resending, setResending] = useState(false);
+  const [resendFeedback, setResendFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   if (!isOpen || !currentUser) return null;
 
@@ -18,6 +35,35 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
     await logout();
     onClose();
     navigate('/login', { replace: true });
+  };
+
+  const handleResendVerification = async () => {
+    setResending(true);
+    setResendFeedback(null);
+    try {
+      const response = await resendVerificationEmail(currentUser.email);
+      if (response.emailDelivery && !response.emailDelivery.sent) {
+        setResendFeedback({
+          type: 'error',
+          text: response.emailDelivery.message || response.message,
+        });
+      } else {
+        setResendFeedback({
+          type: 'success',
+          text: response.message,
+        });
+      }
+    } catch (err) {
+      setResendFeedback({
+        type: 'error',
+        text:
+          err instanceof ApiError
+            ? err.message
+            : 'Unable to send verification email right now.',
+      });
+    } finally {
+      setResending(false);
+    }
   };
 
   const RoleIcon =
@@ -54,16 +100,58 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
         </div>
 
         <div className="space-y-3 mb-6">
-          <div className="p-3.5 rounded-2xl bg-slate-50/80 border border-slate-200 flex items-center gap-3">
-            <Mail className="w-4 h-4 text-blue-600 shrink-0" />
-            <div className="min-w-0">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                Email
-              </span>
-              <span className="text-xs font-semibold text-slate-800 truncate block">
-                {currentUser.email}
-              </span>
+          <div className="p-3.5 rounded-2xl bg-slate-50/80 border border-slate-200 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-3 min-w-0">
+                <Mail className="w-4 h-4 text-blue-600 shrink-0" />
+                <div className="min-w-0">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
+                    Email
+                  </span>
+                  <span className="text-xs font-semibold text-slate-800 truncate block">
+                    {currentUser.email}
+                  </span>
+                </div>
+              </div>
+              {currentUser.emailVerified ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold shrink-0">
+                  <CheckCircle2 className="w-3 h-3" />
+                  Verified
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold shrink-0">
+                  <AlertCircle className="w-3 h-3" />
+                  Unverified
+                </span>
+              )}
             </div>
+
+            {currentUser.emailVerified === false && (
+              <div className="pt-2 border-t border-slate-200/80 flex items-center justify-between gap-2">
+                <span className="text-[11px] text-slate-500">
+                  Verify email ownership to submit reports.
+                </span>
+                <button
+                  type="button"
+                  onClick={handleResendVerification}
+                  disabled={resending}
+                  className="text-[11px] font-bold text-blue-600 hover:text-blue-700 disabled:opacity-60 inline-flex items-center gap-1 cursor-pointer shrink-0"
+                >
+                  {resending && <Loader2 className="w-3 h-3 animate-spin" />}
+                  <span>{resending ? 'Sending…' : 'Resend link'}</span>
+                </button>
+              </div>
+            )}
+
+            {resendFeedback && (
+              <p
+                className={`text-[11px] font-medium ${
+                  resendFeedback.type === 'success' ? 'text-emerald-700' : 'text-rose-600'
+                }`}
+              >
+                {resendFeedback.text}
+              </p>
+            )}
           </div>
 
           <div className="p-3.5 rounded-2xl bg-slate-50/80 border border-slate-200 flex items-center gap-3">

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>CampusPulse AI</title>
+    <script>
+      (function () {
+        var fullPath = window.location.pathname + window.location.search + window.location.hash;
+        try {
+          sessionStorage.setItem('campuspulse_spa_redirect', fullPath);
+        } catch (e) {
+          // Ignore storage access errors
+        }
+        var base = window.location.pathname.indexOf('/campuspulse-ai/') === 0 || window.location.pathname === '/campuspulse-ai'
+          ? '/campuspulse-ai/'
+          : '/';
+        window.location.replace(window.location.origin + base);
+      })();
+    </script>
+  </head>
+  <body></body>
+</html>

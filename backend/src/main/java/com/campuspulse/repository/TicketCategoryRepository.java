@@ -12,8 +12,12 @@ public interface TicketCategoryRepository extends JpaRepository<TicketCategory, 
 
     Optional<TicketCategory> findBySlug(String slug);
 
+    Optional<TicketCategory> findByNameIgnoreCase(String name);
+
     @Query("SELECT c FROM TicketCategory c JOIN FETCH c.department ORDER BY c.name ASC")
     List<TicketCategory> findAllWithDepartment();
 
     boolean existsBySlug(String slug);
+
+    boolean existsByNameIgnoreCase(String name);
 }

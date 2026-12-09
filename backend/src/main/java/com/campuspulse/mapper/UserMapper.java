@@ -18,6 +18,8 @@ public class UserMapper {
                 department != null ? department.getId() : null,
                 department != null ? department.getName() : null,
                 user.isActive(),
+                user.isEmailVerified(),
+                user.getEmailVerifiedAt(),
                 user.getCreatedAt()
         );
     }

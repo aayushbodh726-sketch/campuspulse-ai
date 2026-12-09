@@ -6,6 +6,15 @@ public record AuthResponse(
         String accessToken,
         String tokenType,
         Instant expiresAt,
-        UserProfileResponse user
+        UserProfileResponse user,
+        EmailDeliveryOutcome emailDelivery
 ) {
+    public AuthResponse(
+            String accessToken,
+            String tokenType,
+            Instant expiresAt,
+            UserProfileResponse user
+    ) {
+        this(accessToken, tokenType, expiresAt, user, null);
+    }
 }

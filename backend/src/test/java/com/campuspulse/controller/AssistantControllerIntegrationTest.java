@@ -10,12 +10,15 @@ import com.campuspulse.entity.TicketImpact;
 import com.campuspulse.entity.TicketUrgency;
 import com.campuspulse.entity.UserRole;
 import com.campuspulse.exception.UpstreamServiceException;
+import com.campuspulse.repository.AdminAuditLogRepository;
 import com.campuspulse.repository.AnnouncementRepository;
 import com.campuspulse.repository.AppUserRepository;
 import com.campuspulse.repository.CampusFaqRepository;
 import com.campuspulse.repository.CampusTicketRepository;
 import com.campuspulse.repository.DepartmentRepository;
+import com.campuspulse.repository.EmailVerificationTokenRepository;
 import com.campuspulse.repository.NotificationRepository;
+import com.campuspulse.repository.PasswordResetTokenRepository;
 import com.campuspulse.repository.RevokedTokenRepository;
 import com.campuspulse.repository.TicketCategoryRepository;
 import com.campuspulse.repository.TicketHistoryRepository;
@@ -34,6 +37,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -54,6 +58,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@TestPropertySource(properties = {
+        "spring.datasource.url=jdbc:h2:mem:campuspulse_assistant_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1"
+})
 class AssistantControllerIntegrationTest {
 
     @Autowired
@@ -93,7 +100,16 @@ class AssistantControllerIntegrationTest {
     private RevokedTokenRepository revokedTokenRepository;
 
     @Autowired
+    private EmailVerificationTokenRepository emailVerificationTokenRepository;
+
+    @Autowired
+    private PasswordResetTokenRepository passwordResetTokenRepository;
+
+    @Autowired
     private CampusFaqRepository faqRepository;
+
+    @Autowired
+    private AdminAuditLogRepository adminAuditLogRepository;
 
     @MockitoBean
     private GeminiGateway geminiGateway;
@@ -106,10 +122,13 @@ class AssistantControllerIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        adminAuditLogRepository.deleteAll();
         historyRepository.deleteAll();
         notificationRepository.deleteAll();
         ticketRepository.deleteAll();
         announcementRepository.deleteAll();
+        emailVerificationTokenRepository.deleteAll();
+        passwordResetTokenRepository.deleteAll();
         revokedTokenRepository.deleteAll();
         faqRepository.deleteAll();
         categoryRepository.deleteAll();
@@ -133,9 +152,17 @@ class AssistantControllerIntegrationTest {
         ));
 
         String encoded = passwordEncoder.encode("CampusPass1");
-        AppUser studentA = userRepository.save(new AppUser("Student A", "studenta@university.edu", encoded, UserRole.STUDENT, null));
-        AppUser studentB = userRepository.save(new AppUser("Student B", "studentb@university.edu", encoded, UserRole.STUDENT, null));
-        AppUser itStaff = userRepository.save(new AppUser("IT Staff", "itstaff@university.edu", encoded, UserRole.STAFF, itDept));
+        AppUser studentA = new AppUser("Student A", "studenta@university.edu", encoded, UserRole.STUDENT, null);
+        studentA.setEmailVerified(true);
+        studentA = userRepository.save(studentA);
+
+        AppUser studentB = new AppUser("Student B", "studentb@university.edu", encoded, UserRole.STUDENT, null);
+        studentB.setEmailVerified(true);
+        studentB = userRepository.save(studentB);
+
+        AppUser itStaff = new AppUser("IT Staff", "itstaff@university.edu", encoded, UserRole.STAFF, itDept);
+        itStaff.setEmailVerified(true);
+        itStaff = userRepository.save(itStaff);
 
         studentAToken = jwtService.generateToken(new UserPrincipal(studentA)).token();
         studentBToken = jwtService.generateToken(new UserPrincipal(studentB)).token();
@@ -279,7 +306,7 @@ class AssistantControllerIntegrationTest {
 
         when(geminiGateway.generateContent(anyString(), anyList()))
                 .thenReturn(new GeminiGateway.GeminiResult(
-                        "1. IT Services currently has 1 open ticket and 0 overdue.\n2. All volume is in IT & Wi-Fi.\n3. No 90-day recurring clusters yet.",
+                        "1. Campus currently has 2 open tickets and 0 overdue.\n2. Volume is split between IT & Wi-Fi and Campus Safety.\n3. No 90-day recurring clusters yet.",
                         "gemini-4-hydrogen"
                 ));
 
@@ -295,7 +322,38 @@ class AssistantControllerIntegrationTest {
 
         String metricsPrompt = turnsCaptor.getValue().get(0).text();
         assertThat(metricsPrompt).contains("IT Services");
-        assertThat(metricsPrompt).contains("Total tickets: 1");
-        assertThat(metricsPrompt).doesNotContain("Campus Safety");
+        assertThat(metricsPrompt).contains("Campus Safety");
+        assertThat(metricsPrompt).contains("Total tickets: 2");
+    }
+
+    @Test
+    void categorizesTicketsForStaffAndRejectsStudents() throws Exception {
+        AssistantDtos.CategorizeTicketRequest request = new AssistantDtos.CategorizeTicketRequest(
+                "Core Wi-Fi Router Down",
+                "Whole academic wing cannot connect to campus wireless.",
+                "Science Hall"
+        );
+
+        mockMvc.perform(post("/api/assistant/categorize")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + studentAToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isForbidden());
+
+        when(geminiGateway.generateContent(anyString(), anyList()))
+                .thenReturn(new GeminiGateway.GeminiResult(
+                        "{\"categorySlug\":\"it-wifi\",\"suggestedPriority\":\"HIGH\",\"rationale\":\"Campus-wide wireless disruption routes to IT Services.\"}",
+                        "gemini-4-hydrogen"
+                ));
+
+        mockMvc.perform(post("/api/assistant/categorize")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + itStaffToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.categorySlug").doesNotExist())
+                .andExpect(jsonPath("$.categoryName").value("IT & Wi-Fi"))
+                .andExpect(jsonPath("$.departmentName").value("IT Services"))
+                .andExpect(jsonPath("$.suggestedPriority").value("HIGH"));
     }
 }

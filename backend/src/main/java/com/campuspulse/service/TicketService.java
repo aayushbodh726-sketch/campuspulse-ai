@@ -20,6 +20,7 @@ import com.campuspulse.mapper.TicketMapper;
 import com.campuspulse.mapper.UserMapper;
 import com.campuspulse.repository.AppUserRepository;
 import com.campuspulse.repository.CampusTicketRepository;
+import com.campuspulse.repository.DepartmentRepository;
 import com.campuspulse.repository.TicketCategoryRepository;
 import com.campuspulse.repository.TicketHistoryRepository;
 import com.campuspulse.security.UserPrincipal;
@@ -63,32 +64,38 @@ public class TicketService {
 
     private final CampusTicketRepository ticketRepository;
     private final TicketCategoryRepository categoryRepository;
+    private final DepartmentRepository departmentRepository;
     private final TicketHistoryRepository historyRepository;
     private final AppUserRepository userRepository;
     private final TicketPolicyService policyService;
     private final TicketNumberGenerator numberGenerator;
     private final NotificationService notificationService;
+    private final AuditLogService auditLogService;
     private final TicketMapper ticketMapper;
     private final UserMapper userMapper;
 
     public TicketService(
             CampusTicketRepository ticketRepository,
             TicketCategoryRepository categoryRepository,
+            DepartmentRepository departmentRepository,
             TicketHistoryRepository historyRepository,
             AppUserRepository userRepository,
             TicketPolicyService policyService,
             TicketNumberGenerator numberGenerator,
             NotificationService notificationService,
+            AuditLogService auditLogService,
             TicketMapper ticketMapper,
             UserMapper userMapper
     ) {
         this.ticketRepository = ticketRepository;
         this.categoryRepository = categoryRepository;
+        this.departmentRepository = departmentRepository;
         this.historyRepository = historyRepository;
         this.userRepository = userRepository;
         this.policyService = policyService;
         this.numberGenerator = numberGenerator;
         this.notificationService = notificationService;
+        this.auditLogService = auditLogService;
         this.ticketMapper = ticketMapper;
         this.userMapper = userMapper;
     }
@@ -97,6 +104,12 @@ public class TicketService {
     public TicketResponse createTicket(CreateTicketRequest request, UserPrincipal principal) {
         AppUser requester = userRepository.findById(principal.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Authenticated requester not found"));
+
+        if (!requester.isEmailVerified()) {
+            throw new BusinessRuleException(
+                    "Please verify your email address before submitting a campus report. Check your inbox for the verification link."
+            );
+        }
 
         TicketCategory category = categoryRepository.findById(request.categoryId())
                 .orElseThrow(() -> new ResourceNotFoundException("Ticket category not found"));
@@ -169,6 +182,67 @@ public class TicketService {
         );
 
         return PagedResponse.from(result.map(ticketMapper::toSummaryResponse));
+    }
+
+    @Transactional(readOnly = true)
+    public String exportTicketsCsv(
+            UserPrincipal principal,
+            TicketStatus status,
+            TicketPriority priority,
+            UUID categoryId,
+            UUID departmentId,
+            String search,
+            boolean includeDemo
+    ) {
+        if (principal.getRole() == UserRole.STUDENT) {
+            throw new AccessDeniedException("Students cannot export campus ticket datasets");
+        }
+
+        Specification<CampusTicket> spec = buildScopedSpecification(
+                principal, status, priority, categoryId, departmentId, search, includeDemo
+        );
+
+        Page<CampusTicket> result = ticketRepository.findAll(
+                spec,
+                PageRequest.of(0, 2000, Sort.by(Sort.Direction.DESC, "createdAt"))
+        );
+
+        StringBuilder csv = new StringBuilder();
+        csv.append("Ticket Number,Title,Category,Department,Location,Priority,Status,Requester Name,Requester Email,Assigned Staff,Created At,Resolution Deadline,Resolved At\n");
+
+        for (CampusTicket ticket : result.getContent()) {
+            csv.append(csvCell(ticket.getTicketNumber())).append(',')
+                    .append(csvCell(ticket.getTitle())).append(',')
+                    .append(csvCell(ticket.getCategory().getName())).append(',')
+                    .append(csvCell(ticket.getDepartment().getName())).append(',')
+                    .append(csvCell(ticket.getLocation())).append(',')
+                    .append(csvCell(ticket.getPriority().name())).append(',')
+                    .append(csvCell(ticket.getStatus().name())).append(',')
+                    .append(csvCell(ticket.getRequester().getFullName())).append(',')
+                    .append(csvCell(ticket.getRequester().getEmail())).append(',')
+                    .append(csvCell(ticket.getAssignedStaff() != null ? ticket.getAssignedStaff().getFullName() : "Unassigned")).append(',')
+                    .append(csvCell(ticket.getCreatedAt() != null ? ticket.getCreatedAt().toString() : "")).append(',')
+                    .append(csvCell(ticket.getResolutionDeadline() != null ? ticket.getResolutionDeadline().toString() : "")).append(',')
+                    .append(csvCell(ticket.getResolvedAt() != null ? ticket.getResolvedAt().toString() : ""))
+                    .append('\n');
+        }
+
+        return csv.toString();
+    }
+
+    private String csvCell(String raw) {
+        if (raw == null) {
+            return "\"\"";
+        }
+        String value = raw.replace('\r', ' ').replace('\n', ' ');
+        // Neutralize spreadsheet formula injection (=, +, -, @, tab)
+        if (!value.isEmpty()) {
+            char first = value.charAt(0);
+            if (first == '=' || first == '+' || first == '-' || first == '@' || first == '\t') {
+                value = "'" + value;
+            }
+        }
+        return "\"" + value.replace("\"", "\"\"") + "\"";
     }
 
     @Transactional(readOnly = true)
@@ -255,6 +329,16 @@ public class TicketService {
 
         historyRepository.save(new TicketHistory(saved, actor, current, next, note));
 
+        if (principal.getRole() != UserRole.STUDENT) {
+            auditLogService.record(
+                    principal,
+                    "UPDATE_TICKET_STATUS",
+                    "TICKET",
+                    saved.getTicketNumber(),
+                    "Updated ticket " + saved.getTicketNumber() + " status: " + current + " -> " + next
+            );
+        }
+
         if (!saved.getRequester().getId().equals(actor.getId())) {
             notificationService.notifyUser(
                     saved.getRequester(),
@@ -285,12 +369,6 @@ public class TicketService {
         if (principal.getRole() == UserRole.STUDENT) {
             throw new AccessDeniedException("Students cannot assign staff to tickets");
         }
-        if (principal.getRole() == UserRole.STAFF) {
-            if (principal.getDepartmentId() == null
-                    || !principal.getDepartmentId().equals(ticket.getDepartment().getId())) {
-                throw new AccessDeniedException("You can only assign tickets within your own department");
-            }
-        }
 
         AppUser actor = userRepository.findById(principal.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Authenticated user not found"));
@@ -303,11 +381,6 @@ public class TicketService {
         }
         if (assignee.getRole() == UserRole.STUDENT) {
             throw new BusinessRuleException("Tickets can only be assigned to staff or administrators");
-        }
-        if (assignee.getRole() == UserRole.STAFF
-                && (assignee.getDepartment() == null
-                || !assignee.getDepartment().getId().equals(ticket.getDepartment().getId()))) {
-            throw new BusinessRuleException("Assigned staff member must belong to " + ticket.getDepartment().getName());
         }
 
         TicketStatus previousStatus = ticket.getStatus();
@@ -325,6 +398,14 @@ public class TicketService {
 
         historyRepository.save(new TicketHistory(saved, actor, previousStatus, nextStatus, note));
 
+        auditLogService.record(
+                principal,
+                "ASSIGN_TICKET",
+                "TICKET",
+                saved.getTicketNumber(),
+                "Assigned ticket " + saved.getTicketNumber() + " to " + assignee.getFullName() + " (" + assignee.getRole() + ")"
+        );
+
         if (!assignee.getId().equals(actor.getId())) {
             notificationService.notifyUser(
                     assignee,
@@ -337,6 +418,90 @@ public class TicketService {
                     saved.getRequester(),
                     "Staff assigned to " + saved.getTicketNumber(),
                     assignee.getFullName() + " is now handling your request."
+            );
+        }
+
+        List<TicketHistory> history = historyRepository.findByTicketIdWithActorOrderByCreatedAtAsc(ticketId);
+        return ticketMapper.toDetailResponse(saved, history);
+    }
+
+    @Transactional
+    public TicketResponse triageTicket(
+            UUID ticketId,
+            TicketActionDtos.TriageTicketRequest request,
+            UserPrincipal principal
+    ) {
+        if (principal.getRole() == UserRole.STUDENT) {
+            throw new AccessDeniedException("Students cannot triage or change ticket priority/department");
+        }
+
+        if (request.priority() == null && request.departmentId() == null && request.categoryId() == null) {
+            throw new BusinessRuleException("Provide a priority, department, or category update");
+        }
+
+        CampusTicket ticket = ticketRepository.findWithDetailsById(ticketId)
+                .orElseThrow(() -> new ResourceNotFoundException("Ticket not found"));
+
+        AppUser actor = userRepository.findById(principal.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Authenticated user not found"));
+
+        List<String> changes = new ArrayList<>();
+
+        if (request.categoryId() != null && !request.categoryId().equals(ticket.getCategory().getId())) {
+            TicketCategory category = categoryRepository.findById(request.categoryId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Ticket category not found"));
+            String prevCat = ticket.getCategory().getName();
+            ticket.setCategory(category);
+            changes.add("category " + prevCat + " -> " + category.getName());
+            if (request.departmentId() == null && !category.getDepartment().getId().equals(ticket.getDepartment().getId())) {
+                String prevDept = ticket.getDepartment().getName();
+                ticket.setDepartment(category.getDepartment());
+                changes.add("department " + prevDept + " -> " + category.getDepartment().getName());
+            }
+        }
+
+        if (request.departmentId() != null && !request.departmentId().equals(ticket.getDepartment().getId())) {
+            Department department = departmentRepository.findById(request.departmentId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Department not found"));
+            String prevDept = ticket.getDepartment().getName();
+            ticket.setDepartment(department);
+            changes.add("department " + prevDept + " -> " + department.getName());
+        }
+
+        if (request.priority() != null && request.priority() != ticket.getPriority()) {
+            TicketPriority prevPriority = ticket.getPriority();
+            ticket.setPriority(request.priority());
+            Instant baseTime = ticket.getCreatedAt() != null ? ticket.getCreatedAt() : Instant.now();
+            ticket.setResolutionDeadline(policyService.calculateDeadline(request.priority(), baseTime));
+            changes.add("priority " + prevPriority + " -> " + request.priority());
+        }
+
+        if (changes.isEmpty()) {
+            List<TicketHistory> existingHistory = historyRepository.findByTicketIdWithActorOrderByCreatedAtAsc(ticketId);
+            return ticketMapper.toDetailResponse(ticket, existingHistory);
+        }
+
+        CampusTicket saved = ticketRepository.save(ticket);
+        String changeSummary = "Administrative triage updated " + String.join(", ", changes) + ".";
+        String note = request.note() != null && !request.note().trim().isEmpty()
+                ? changeSummary + " Note: " + request.note().trim()
+                : changeSummary;
+
+        historyRepository.save(new TicketHistory(saved, actor, saved.getStatus(), saved.getStatus(), note));
+
+        auditLogService.record(
+                principal,
+                "TRIAGE_TICKET",
+                "TICKET",
+                saved.getTicketNumber(),
+                saved.getTicketNumber() + ": " + String.join(", ", changes)
+        );
+
+        if (!saved.getRequester().getId().equals(actor.getId())) {
+            notificationService.notifyUser(
+                    saved.getRequester(),
+                    "Ticket " + saved.getTicketNumber() + " triaged",
+                    changeSummary
             );
         }
 
@@ -393,21 +558,11 @@ public class TicketService {
         if (principal.getRole() == UserRole.STUDENT) {
             throw new AccessDeniedException("Students cannot list assignable staff members");
         }
-        if (principal.getRole() == UserRole.STAFF) {
-            if (principal.getDepartmentId() == null) {
-                return List.of();
-            }
-            return userRepository.findByDepartmentIdAndRoleAndActiveTrue(
-                            principal.getDepartmentId(),
-                            UserRole.STAFF
-                    )
-                    .stream()
-                    .map(userMapper::toProfileResponse)
-                    .toList();
-        }
         if (departmentId != null) {
-            return userRepository.findByDepartmentIdAndRoleAndActiveTrue(departmentId, UserRole.STAFF)
-                    .stream()
+            List<AppUser> deptAssignees = new ArrayList<>();
+            deptAssignees.addAll(userRepository.findByDepartmentIdAndRoleAndActiveTrue(departmentId, UserRole.STAFF));
+            deptAssignees.addAll(userRepository.findByDepartmentIdAndRoleAndActiveTrue(departmentId, UserRole.ADMIN));
+            return deptAssignees.stream()
                     .map(userMapper::toProfileResponse)
                     .toList();
         }
@@ -421,22 +576,12 @@ public class TicketService {
     }
 
     private void verifyTicketAccess(CampusTicket ticket, UserPrincipal principal) {
-        if (principal.getRole() == UserRole.ADMIN) {
+        if (principal.getRole() == UserRole.ADMIN || principal.getRole() == UserRole.STAFF) {
             return;
         }
         if (principal.getRole() == UserRole.STUDENT) {
             if (!ticket.getRequester().getId().equals(principal.getId())) {
                 throw new AccessDeniedException("Students can only access their own tickets");
-            }
-            return;
-        }
-        if (principal.getRole() == UserRole.STAFF) {
-            boolean matchesDepartment = principal.getDepartmentId() != null
-                    && ticket.getDepartment().getId().equals(principal.getDepartmentId());
-            boolean isAssigned = ticket.getAssignedStaff() != null
-                    && ticket.getAssignedStaff().getId().equals(principal.getId());
-            if (!matchesDepartment && !isAssigned) {
-                throw new AccessDeniedException("Staff can only access tickets in their assigned department");
             }
             return;
         }
@@ -457,15 +602,6 @@ public class TicketService {
 
             if (principal.getRole() == UserRole.STUDENT) {
                 predicates.add(cb.equal(root.get("requester").get("id"), principal.getId()));
-            } else if (principal.getRole() == UserRole.STAFF) {
-                if (principal.getDepartmentId() != null) {
-                    predicates.add(cb.or(
-                            cb.equal(root.get("department").get("id"), principal.getDepartmentId()),
-                            cb.equal(root.get("assignedStaff").get("id"), principal.getId())
-                    ));
-                } else {
-                    predicates.add(cb.equal(root.get("assignedStaff").get("id"), principal.getId()));
-                }
             }
 
             if (!includeDemo) {
@@ -480,7 +616,7 @@ public class TicketService {
             if (categoryId != null) {
                 predicates.add(cb.equal(root.get("category").get("id"), categoryId));
             }
-            if (departmentId != null && principal.getRole() == UserRole.ADMIN) {
+            if (departmentId != null && (principal.getRole() == UserRole.ADMIN || principal.getRole() == UserRole.STAFF)) {
                 predicates.add(cb.equal(root.get("department").get("id"), departmentId));
             }
             if (search != null && !search.isBlank()) {

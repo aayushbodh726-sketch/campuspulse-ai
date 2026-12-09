@@ -19,6 +19,8 @@ public class UserPrincipal implements UserDetails {
     private final UserRole role;
     private final UUID departmentId;
     private final boolean active;
+    private final boolean emailVerified;
+    private final long tokenVersion;
     private final Collection<? extends GrantedAuthority> authorities;
 
     public UserPrincipal(AppUser user) {
@@ -29,6 +31,8 @@ public class UserPrincipal implements UserDetails {
         this.role = user.getRole();
         this.departmentId = user.getDepartment() != null ? user.getDepartment().getId() : null;
         this.active = user.isActive();
+        this.emailVerified = user.isEmailVerified();
+        this.tokenVersion = user.getTokenVersion();
         this.authorities = List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()));
     }
 
@@ -50,6 +54,14 @@ public class UserPrincipal implements UserDetails {
 
     public UUID getDepartmentId() {
         return departmentId;
+    }
+
+    public boolean isEmailVerified() {
+        return emailVerified;
+    }
+
+    public long getTokenVersion() {
+        return tokenVersion;
     }
 
     @Override

@@ -61,16 +61,8 @@ export function isRolePermittedForTransition(
   if (!canTransition(from, to)) {
     return false;
   }
-  if (role === 'ADMIN') {
+  if (role === 'ADMIN' || role === 'STAFF') {
     return true;
-  }
-  if (role === 'STAFF') {
-    return (
-      to === 'ACKNOWLEDGED' ||
-      to === 'IN_PROGRESS' ||
-      to === 'RESOLVED' ||
-      to === 'CANCELLED'
-    );
   }
   if (role === 'STUDENT') {
     return (

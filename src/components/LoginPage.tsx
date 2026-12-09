@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { AlertCircle, ArrowRight, Eye, EyeOff, Loader2, Lock, Mail, User } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ApiError } from '../api/client';
@@ -7,6 +7,8 @@ import { ApiError } from '../api/client';
 interface LoginPageProps {
   initialMode?: 'login' | 'register';
 }
+
+const EMAIL_FORMAT_REGEX = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 
 export const LoginPage: React.FC<LoginPageProps> = ({ initialMode = 'login' }) => {
   const { login, register } = useApp();
@@ -39,8 +41,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialMode = 'login' }) =
     if (mode === 'register' && fullName.trim().length < 2) {
       nextFieldErrors.fullName = 'Please enter your full name (at least 2 characters).';
     }
-    if (!email.trim()) {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
       nextFieldErrors.email = 'Email address is required.';
+    } else if (!EMAIL_FORMAT_REGEX.test(trimmedEmail)) {
+      nextFieldErrors.email =
+        'Please enter a valid email address (Gmail, Outlook, Yahoo, university, or custom domain).';
     }
     if (!password) {
       nextFieldErrors.password = 'Password is required.';
@@ -91,8 +97,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialMode = 'login' }) =
           </h1>
           <p className="text-xs text-slate-400 mt-1">
             {mode === 'login'
-              ? 'Sign in with your university email to report and track campus issues.'
-              : 'Create your CampusPulse student account to submit campus reports.'}
+              ? 'Sign in with your email to report and track campus issues.'
+              : 'Create your student account with Gmail, Outlook, Yahoo, or university email.'}
           </p>
         </div>
 
@@ -129,7 +135,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialMode = 'login' }) =
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} noValidate className="space-y-4">
           {mode === 'register' && (
             <div>
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
@@ -154,7 +160,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialMode = 'login' }) =
 
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-              University Email
+              Email Address
             </label>
             <div className="relative">
               <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -167,15 +173,30 @@ export const LoginPage: React.FC<LoginPageProps> = ({ initialMode = 'login' }) =
                 className="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-800 focus:outline-hidden focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
               />
             </div>
+            {mode === 'register' && !fieldErrors.email && (
+              <p className="text-[11px] text-slate-400 mt-1">
+                Supports Gmail, Outlook, Hotmail, Yahoo, university, and custom domains. We&apos;ll send a verification link.
+              </p>
+            )}
             {fieldErrors.email && (
               <p className="text-[11px] text-rose-600 mt-1 font-medium">{fieldErrors.email}</p>
             )}
           </div>
 
           <div>
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-              Password
-            </label>
+            <div className="flex items-center justify-between mb-1.5">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-700">
+                Password
+              </label>
+              {mode === 'login' && (
+                <Link
+                  to="/forgot-password"
+                  className="text-xs font-semibold text-blue-600 hover:text-blue-700 transition-colors"
+                >
+                  Forgot Password?
+                </Link>
+              )}
+            </div>
             <div className="relative">
               <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input

@@ -10,6 +10,8 @@ public interface DepartmentRepository extends JpaRepository<Department, UUID> {
 
     Optional<Department> findBySlug(String slug);
 
+    Optional<Department> findByNameIgnoreCase(String name);
+
     boolean existsBySlug(String slug);
 
     boolean existsByNameIgnoreCase(String name);

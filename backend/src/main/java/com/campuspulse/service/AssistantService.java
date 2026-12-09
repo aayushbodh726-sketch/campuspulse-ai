@@ -7,15 +7,20 @@ import com.campuspulse.dto.PagedResponse;
 import com.campuspulse.dto.PlatformDtos;
 import com.campuspulse.dto.TicketResponse;
 import com.campuspulse.entity.CampusFaq;
+import com.campuspulse.entity.TicketPriority;
 import com.campuspulse.entity.UserRole;
+import com.campuspulse.exception.BusinessRuleException;
 import com.campuspulse.repository.CampusFaqRepository;
 import com.campuspulse.security.UserPrincipal;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 @Service
@@ -26,19 +31,22 @@ public class AssistantService {
     private final TicketService ticketService;
     private final AnalyticsService analyticsService;
     private final GeminiGateway geminiGateway;
+    private final ObjectMapper objectMapper;
 
     public AssistantService(
             CampusFaqRepository faqRepository,
             ReferenceDataService referenceDataService,
             TicketService ticketService,
             AnalyticsService analyticsService,
-            GeminiGateway geminiGateway
+            GeminiGateway geminiGateway,
+            ObjectMapper objectMapper
     ) {
         this.faqRepository = faqRepository;
         this.referenceDataService = referenceDataService;
         this.ticketService = ticketService;
         this.analyticsService = analyticsService;
         this.geminiGateway = geminiGateway;
+        this.objectMapper = objectMapper;
     }
 
     @Transactional(readOnly = true)
@@ -231,5 +239,107 @@ public class AssistantService {
                 result.model(),
                 Instant.now()
         );
+    }
+
+    @Transactional(readOnly = true)
+    public AssistantDtos.CategorizeTicketResponse categorizeTicket(AssistantDtos.CategorizeTicketRequest request) {
+        List<CategoryDto> categories = referenceDataService.listCategories();
+        if (categories.isEmpty()) {
+            throw new BusinessRuleException("No ticket categories are configured in the system yet");
+        }
+
+        StringBuilder catalog = new StringBuilder();
+        for (CategoryDto cat : categories) {
+            catalog.append("- slug=\"").append(cat.slug())
+                    .append("\", name=\"").append(cat.name())
+                    .append("\", department=\"").append(cat.departmentName()).append("\"\n");
+        }
+
+        String systemInstruction = """
+                You are CampusPulse AI Triage Classifier for university staff and administrators.
+                Choose the best matching ticket category slug from the AVAILABLE CATEGORIES list and recommend a priority (LOW, MEDIUM, HIGH, CRITICAL).
+                Return ONLY a valid raw JSON object (no markdown fences) with exact keys:
+                {"categorySlug":"...", "suggestedPriority":"LOW|MEDIUM|HIGH|CRITICAL", "rationale":"short 1-2 sentence justification"}
+
+                AVAILABLE CATEGORIES:
+                """ + catalog;
+
+        String userPrompt = "Title: " + request.title().trim() + "\n"
+                + "Location: " + (request.location() != null && !request.location().isBlank() ? request.location().trim() : "Unspecified") + "\n"
+                + "Description: " + request.description().trim();
+
+        GeminiGateway.GeminiResult result = geminiGateway.generateContent(
+                systemInstruction,
+                List.of(new GeminiGateway.GeminiTurn("user", userPrompt))
+        );
+
+        String rawText = result.text() != null ? result.text().trim() : "";
+        String cleanedJson = stripJsonMarkdown(rawText);
+
+        CategoryDto matched = categories.get(0);
+        TicketPriority priority = TicketPriority.MEDIUM;
+        String rationale = rawText;
+
+        try {
+            JsonNode node = objectMapper.readTree(cleanedJson);
+            String slug = node.path("categorySlug").asText("");
+            String priorityRaw = node.path("suggestedPriority").asText("MEDIUM").toUpperCase(Locale.ROOT);
+            String parsedRationale = node.path("rationale").asText("");
+
+            matched = categories.stream()
+                    .filter(c -> c.slug().equalsIgnoreCase(slug) || c.name().equalsIgnoreCase(slug))
+                    .findFirst()
+                    .orElse(matched);
+
+            try {
+                priority = TicketPriority.valueOf(priorityRaw);
+            } catch (IllegalArgumentException ignored) {
+                priority = TicketPriority.MEDIUM;
+            }
+            if (!parsedRationale.isBlank()) {
+                rationale = parsedRationale;
+            }
+        } catch (Exception ignored) {
+            String lower = rawText.toLowerCase(Locale.ROOT);
+            for (CategoryDto cat : categories) {
+                if (lower.contains(cat.slug().toLowerCase(Locale.ROOT))
+                        || lower.contains(cat.name().toLowerCase(Locale.ROOT))) {
+                    matched = cat;
+                    break;
+                }
+            }
+            if (lower.contains("critical")) {
+                priority = TicketPriority.CRITICAL;
+            } else if (lower.contains("high")) {
+                priority = TicketPriority.HIGH;
+            } else if (lower.contains("low")) {
+                priority = TicketPriority.LOW;
+            }
+        }
+
+        return new AssistantDtos.CategorizeTicketResponse(
+                matched.id(),
+                matched.name(),
+                matched.departmentId(),
+                matched.departmentName(),
+                priority,
+                rationale,
+                result.model(),
+                Instant.now()
+        );
+    }
+
+    private String stripJsonMarkdown(String text) {
+        String trimmed = text.trim();
+        if (trimmed.startsWith("```")) {
+            int firstNewline = trimmed.indexOf('\n');
+            if (firstNewline >= 0) {
+                trimmed = trimmed.substring(firstNewline + 1);
+            }
+            if (trimmed.endsWith("```")) {
+                trimmed = trimmed.substring(0, trimmed.length() - 3);
+            }
+        }
+        return trimmed.trim();
     }
 }

@@ -4,8 +4,15 @@ import com.campuspulse.dto.LoginRequest;
 import com.campuspulse.dto.RegisterRequest;
 import com.campuspulse.entity.AppUser;
 import com.campuspulse.entity.UserRole;
+import com.campuspulse.repository.AdminAuditLogRepository;
+import com.campuspulse.repository.AnnouncementRepository;
 import com.campuspulse.repository.AppUserRepository;
+import com.campuspulse.repository.CampusTicketRepository;
+import com.campuspulse.repository.EmailVerificationTokenRepository;
+import com.campuspulse.repository.NotificationRepository;
+import com.campuspulse.repository.PasswordResetTokenRepository;
 import com.campuspulse.repository.RevokedTokenRepository;
+import com.campuspulse.repository.TicketHistoryRepository;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
@@ -44,10 +51,38 @@ class AuthControllerIntegrationTest {
     private RevokedTokenRepository revokedTokenRepository;
 
     @Autowired
+    private PasswordResetTokenRepository passwordResetTokenRepository;
+
+    @Autowired
+    private EmailVerificationTokenRepository emailVerificationTokenRepository;
+
+    @Autowired
+    private AdminAuditLogRepository adminAuditLogRepository;
+
+    @Autowired
+    private TicketHistoryRepository historyRepository;
+
+    @Autowired
+    private NotificationRepository notificationRepository;
+
+    @Autowired
+    private CampusTicketRepository ticketRepository;
+
+    @Autowired
+    private AnnouncementRepository announcementRepository;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     @BeforeEach
     void setUp() {
+        adminAuditLogRepository.deleteAll();
+        historyRepository.deleteAll();
+        notificationRepository.deleteAll();
+        ticketRepository.deleteAll();
+        announcementRepository.deleteAll();
+        emailVerificationTokenRepository.deleteAll();
+        passwordResetTokenRepository.deleteAll();
         revokedTokenRepository.deleteAll();
         userRepository.deleteAll();
     }
@@ -67,10 +102,12 @@ class AuthControllerIntegrationTest {
                 .andExpect(jsonPath("$.accessToken").isNotEmpty())
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
                 .andExpect(jsonPath("$.user.email").value("aayush@university.edu"))
-                .andExpect(jsonPath("$.user.role").value("STUDENT"));
+                .andExpect(jsonPath("$.user.role").value("STUDENT"))
+                .andExpect(jsonPath("$.user.emailVerified").value(false));
 
         AppUser saved = userRepository.findByEmailIgnoreCase("aayush@university.edu").orElseThrow();
         assertThat(saved.getPasswordHash()).isNotEqualTo("CampusPass1");
+        assertThat(saved.isEmailVerified()).isFalse();
         assertThat(passwordEncoder.matches("CampusPass1", saved.getPasswordHash())).isTrue();
     }
 
@@ -98,6 +135,10 @@ class AuthControllerIntegrationTest {
 
     @Test
     void loginMeAndLogoutRevokesTokenAndBlocksReuse() throws Exception {
+        // Unauthenticated request to protected route returns 401
+        mockMvc.perform(get("/api/auth/me"))
+                .andExpect(status().isUnauthorized());
+
         userRepository.save(new AppUser(
                 "Student User",
                 "student@university.edu",

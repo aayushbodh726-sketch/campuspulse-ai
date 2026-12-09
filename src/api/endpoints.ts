@@ -1,5 +1,14 @@
-import { apiRequest } from './client';
 import {
+  apiRequest,
+  ApiError,
+  getApiBaseUrl,
+  getStoredToken,
+  isStaticHostMissingBackendUrl,
+} from './client';
+import {
+  AdminAuditLog,
+  AdminDashboardSummary,
+  AiCategorizeResponse,
   AnalyticsSummary,
   AppUser,
   AssistantAskResponse,
@@ -10,6 +19,7 @@ import {
   CampusNotification,
   CampusTicket,
   Department,
+  EmailDeliveryOutcome,
   InsightsBriefingResponse,
   NotificationInbox,
   PagedResponse,
@@ -33,6 +43,17 @@ export interface RegisterPayload {
   password: string;
 }
 
+export interface ResetPasswordPayload {
+  token: string;
+  newPassword: string;
+  confirmPassword: string;
+}
+
+export interface MessageResponse {
+  message: string;
+  emailDelivery?: EmailDeliveryOutcome | null;
+}
+
 export interface CreateTicketPayload {
   categoryId: string;
   title: string;
@@ -51,6 +72,21 @@ export interface TicketFilterParams {
   includeDemo?: boolean;
   page?: number;
   size?: number;
+}
+
+export interface TicketTriagePayload {
+  priority?: TicketPriority;
+  departmentId?: string;
+  categoryId?: string;
+  note?: string;
+}
+
+export interface CreateUserPayload {
+  fullName: string;
+  email: string;
+  password: string;
+  role: UserRole;
+  departmentId?: string | null;
 }
 
 function buildQuery(params: Record<string, string | number | boolean | undefined>): string {
@@ -74,6 +110,34 @@ export const authApi = {
 
   register: (payload: RegisterPayload) =>
     apiRequest<AuthResponse>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      skipAuthRedirect: true,
+    }),
+
+  verifyEmail: (token: string) =>
+    apiRequest<MessageResponse>('/api/auth/verify-email', {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+      skipAuthRedirect: true,
+    }),
+
+  resendVerification: (email?: string) =>
+    apiRequest<MessageResponse>('/api/auth/resend-verification', {
+      method: 'POST',
+      body: JSON.stringify(email ? { email } : {}),
+      skipAuthRedirect: true,
+    }),
+
+  forgotPassword: (email: string) =>
+    apiRequest<MessageResponse>('/api/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+      skipAuthRedirect: true,
+    }),
+
+  resetPassword: (payload: ResetPasswordPayload) =>
+    apiRequest<MessageResponse>('/api/auth/reset-password', {
       method: 'POST',
       body: JSON.stringify(payload),
       skipAuthRedirect: true,
@@ -108,6 +172,45 @@ export const ticketsApi = {
       })}`
     ),
 
+  exportCsv: async (filters: TicketFilterParams = {}): Promise<Blob> => {
+    if (isStaticHostMissingBackendUrl()) {
+      throw new ApiError(
+        0,
+        'Backend API URL is not configured for this GitHub Pages deployment. Please configure VITE_API_BASE_URL to point to the CampusPulse backend server.'
+      );
+    }
+
+    const qs = buildQuery({
+      status: filters.status,
+      priority: filters.priority,
+      categoryId: filters.categoryId,
+      departmentId: filters.departmentId,
+      search: filters.search,
+      includeDemo: filters.includeDemo ?? false,
+    });
+
+    const headers = new Headers();
+    headers.set('Accept', 'text/csv');
+    const token = getStoredToken();
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`);
+    }
+
+    const url = `${getApiBaseUrl()}/api/tickets/export${qs}`;
+    let response: Response;
+    try {
+      response = await fetch(url, { headers });
+    } catch {
+      throw new ApiError(0, 'Unable to connect to the CampusPulse API server to export tickets.');
+    }
+
+    if (!response.ok) {
+      throw new ApiError(response.status, 'Unable to export ticket dataset.');
+    }
+
+    return response.blob();
+  },
+
   summary: (includeDemo = false) =>
     apiRequest<TicketPersonalSummary>(`/api/tickets/summary${buildQuery({ includeDemo })}`),
 
@@ -131,6 +234,17 @@ export const ticketsApi = {
       body: JSON.stringify({ staffId, note: note?.trim() || undefined }),
     }),
 
+  triage: (ticketId: string, payload: TicketTriagePayload) =>
+    apiRequest<CampusTicket>(`/api/tickets/${ticketId}/triage`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        priority: payload.priority || undefined,
+        departmentId: payload.departmentId || undefined,
+        categoryId: payload.categoryId || undefined,
+        note: payload.note?.trim() || undefined,
+      }),
+    }),
+
   addComment: (ticketId: string, note: string) =>
     apiRequest<CampusTicket>(`/api/tickets/${ticketId}/comments`, {
       method: 'POST',
@@ -151,6 +265,11 @@ export const announcementsApi = {
     apiRequest<CampusNotice>('/api/announcements', {
       method: 'POST',
       body: JSON.stringify({ title, content, category }),
+    }),
+
+  delete: (id: string) =>
+    apiRequest<void>(`/api/announcements/${id}`, {
+      method: 'DELETE',
     }),
 };
 
@@ -190,11 +309,33 @@ export const assistantApi = {
         history: history.slice(-8),
       }),
     }),
+
+  categorize: (payload: { title: string; description: string; location?: string }) =>
+    apiRequest<AiCategorizeResponse>('/api/assistant/categorize', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 };
 
 export const adminApi = {
-  listUsers: (page = 0, size = 20) =>
-    apiRequest<PagedResponse<AppUser>>(`/api/admin/users${buildQuery({ page, size })}`),
+  getDashboard: (includeDemo = false) =>
+    apiRequest<AdminDashboardSummary>(`/api/admin/dashboard${buildQuery({ includeDemo })}`),
+
+  listUsers: (page = 0, size = 20, role?: UserRole, search?: string) =>
+    apiRequest<PagedResponse<AppUser>>(
+      `/api/admin/users${buildQuery({
+        page,
+        size,
+        role,
+        search: search?.trim() || undefined,
+      })}`
+    ),
+
+  createUser: (payload: CreateUserPayload) =>
+    apiRequest<AppUser>('/api/admin/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
 
   updateUserAccess: (
     userId: string,
@@ -205,15 +346,32 @@ export const adminApi = {
       body: JSON.stringify(payload),
     }),
 
+  listAuditLogs: (page = 0, size = 20, action?: string) =>
+    apiRequest<PagedResponse<AdminAuditLog>>(
+      `/api/admin/audit-logs${buildQuery({ page, size, action })}`
+    ),
+
   createDepartment: (payload: { name: string; slug: string; description?: string }) =>
     apiRequest<Department>('/api/admin/departments', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
 
+  updateDepartment: (id: string, payload: { name: string; description?: string }) =>
+    apiRequest<Department>(`/api/admin/departments/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+
   createCategory: (payload: { name: string; slug: string; departmentId: string }) =>
     apiRequest<TicketCategory>('/api/admin/categories', {
       method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  updateCategory: (id: string, payload: { name: string; departmentId: string }) =>
+    apiRequest<TicketCategory>(`/api/admin/categories/${id}`, {
+      method: 'PATCH',
       body: JSON.stringify(payload),
     }),
 };

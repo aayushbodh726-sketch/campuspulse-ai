@@ -44,18 +44,51 @@ class TicketPolicyServiceTest {
         assertThat(policyService.isRolePermittedForTransition(
                 UserRole.STUDENT, TicketStatus.RESOLVED, TicketStatus.CLOSED)).isTrue();
         assertThat(policyService.isRolePermittedForTransition(
+                UserRole.STUDENT, TicketStatus.RESOLVED, TicketStatus.REOPENED)).isTrue();
+        assertThat(policyService.isRolePermittedForTransition(
                 UserRole.STUDENT, TicketStatus.CLOSED, TicketStatus.REOPENED)).isTrue();
         assertThat(policyService.isRolePermittedForTransition(
                 UserRole.STUDENT, TicketStatus.SUBMITTED, TicketStatus.IN_PROGRESS)).isFalse();
+        assertThat(policyService.isRolePermittedForTransition(
+                UserRole.STUDENT, TicketStatus.REOPENED, TicketStatus.RESOLVED)).isFalse();
 
+        assertThat(policyService.isRolePermittedForTransition(
+                UserRole.STAFF, TicketStatus.SUBMITTED, TicketStatus.ACKNOWLEDGED)).isTrue();
+        assertThat(policyService.isRolePermittedForTransition(
+                UserRole.STAFF, TicketStatus.SUBMITTED, TicketStatus.CANCELLED)).isTrue();
         assertThat(policyService.isRolePermittedForTransition(
                 UserRole.STAFF, TicketStatus.ACKNOWLEDGED, TicketStatus.IN_PROGRESS)).isTrue();
         assertThat(policyService.isRolePermittedForTransition(
                 UserRole.STAFF, TicketStatus.IN_PROGRESS, TicketStatus.RESOLVED)).isTrue();
         assertThat(policyService.isRolePermittedForTransition(
+                UserRole.STAFF, TicketStatus.IN_PROGRESS, TicketStatus.CANCELLED)).isTrue();
+        assertThat(policyService.isRolePermittedForTransition(
+                UserRole.STAFF, TicketStatus.REOPENED, TicketStatus.IN_PROGRESS)).isTrue();
+        assertThat(policyService.isRolePermittedForTransition(
+                UserRole.STAFF, TicketStatus.REOPENED, TicketStatus.RESOLVED)).isTrue();
+        assertThat(policyService.isRolePermittedForTransition(
+                UserRole.STAFF, TicketStatus.REOPENED, TicketStatus.CANCELLED)).isTrue();
+        assertThat(policyService.isRolePermittedForTransition(
                 UserRole.STAFF, TicketStatus.RESOLVED, TicketStatus.CLOSED)).isFalse();
+        assertThat(policyService.isRolePermittedForTransition(
+                UserRole.STAFF, TicketStatus.RESOLVED, TicketStatus.REOPENED)).isFalse();
+        assertThat(policyService.isRolePermittedForTransition(
+                UserRole.STAFF, TicketStatus.CLOSED, TicketStatus.REOPENED)).isFalse();
+
+        assertThat(policyService.getAllowedTransitionsForRole(TicketStatus.RESOLVED, UserRole.STAFF))
+                .isEmpty();
+        assertThat(policyService.getAllowedTransitionsForRole(TicketStatus.IN_PROGRESS, UserRole.STAFF))
+                .containsExactlyInAnyOrder(TicketStatus.RESOLVED, TicketStatus.CANCELLED);
 
         assertThat(policyService.isRolePermittedForTransition(
                 UserRole.ADMIN, TicketStatus.RESOLVED, TicketStatus.CLOSED)).isTrue();
+        assertThat(policyService.isRolePermittedForTransition(
+                UserRole.ADMIN, TicketStatus.RESOLVED, TicketStatus.REOPENED)).isTrue();
+        assertThat(policyService.isRolePermittedForTransition(
+                UserRole.ADMIN, TicketStatus.CLOSED, TicketStatus.REOPENED)).isTrue();
+        assertThat(policyService.isRolePermittedForTransition(
+                UserRole.ADMIN, TicketStatus.SUBMITTED, TicketStatus.CLOSED)).isFalse();
+        assertThat(policyService.getAllowedTransitionsForRole(TicketStatus.RESOLVED, UserRole.ADMIN))
+                .containsExactlyInAnyOrder(TicketStatus.CLOSED, TicketStatus.REOPENED);
     }
 }

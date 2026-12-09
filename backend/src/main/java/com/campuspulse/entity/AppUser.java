@@ -45,6 +45,18 @@ public class AppUser {
     @Column(nullable = false)
     private boolean active = true;
 
+    @Column(name = "token_version", nullable = false)
+    private long tokenVersion = 0L;
+
+    @Column(name = "welcome_email_sent_at")
+    private Instant welcomeEmailSentAt;
+
+    @Column(name = "email_verified", nullable = false)
+    private boolean emailVerified = false;
+
+    @Column(name = "email_verified_at")
+    private Instant emailVerifiedAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -131,6 +143,47 @@ public class AppUser {
 
     public void setActive(boolean active) {
         this.active = active;
+    }
+
+    public long getTokenVersion() {
+        return tokenVersion;
+    }
+
+    public void setTokenVersion(long tokenVersion) {
+        this.tokenVersion = tokenVersion;
+    }
+
+    public void incrementTokenVersion() {
+        this.tokenVersion = this.tokenVersion + 1L;
+    }
+
+    public Instant getWelcomeEmailSentAt() {
+        return welcomeEmailSentAt;
+    }
+
+    public void setWelcomeEmailSentAt(Instant welcomeEmailSentAt) {
+        this.welcomeEmailSentAt = welcomeEmailSentAt;
+    }
+
+    public boolean isEmailVerified() {
+        return emailVerified;
+    }
+
+    public void setEmailVerified(boolean emailVerified) {
+        this.emailVerified = emailVerified;
+    }
+
+    public Instant getEmailVerifiedAt() {
+        return emailVerifiedAt;
+    }
+
+    public void setEmailVerifiedAt(Instant emailVerifiedAt) {
+        this.emailVerifiedAt = emailVerifiedAt;
+    }
+
+    public void markEmailVerified(Instant verifiedAt) {
+        this.emailVerified = true;
+        this.emailVerifiedAt = verifiedAt;
     }
 
     public Instant getCreatedAt() {

@@ -105,4 +105,54 @@ describe('API client and endpoints', () => {
     expect(parsedBody.history).toHaveLength(8);
     expect(parsedBody.history[0].text).toBe('Message 2');
   });
+
+  it('sanitizes static-host HTML 405 responses into clear non-HTML error messages', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(
+          '<html><head><title>405 Not Allowed</title></head><body><center><h1>405 Not Allowed</h1></center></body></html>',
+          {
+            status: 405,
+            headers: { 'content-type': 'text/html' },
+          }
+        )
+      )
+    );
+
+    try {
+      await apiRequest('/api/auth/register', { method: 'POST', body: JSON.stringify({}) });
+      expect.unreachable('Expected ApiError');
+    } catch (err) {
+      expect(err).toBeInstanceOf(ApiError);
+      const apiErr = err as ApiError;
+      expect(apiErr.status).toBe(405);
+      expect(apiErr.message).not.toContain('<html>');
+      expect(apiErr.message).toContain('VITE_API_BASE_URL');
+    }
+  });
+
+  it('prevents GitHub Pages host from calling itself when VITE_API_BASE_URL is empty', async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const originalLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...originalLocation, hostname: 'aayushbodh726-sketch.github.io' },
+    });
+
+    try {
+      await expect(
+        apiRequest('/api/auth/register', { method: 'POST', body: JSON.stringify({}) })
+      ).rejects.toMatchObject({
+        status: 0,
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        value: originalLocation,
+      });
+    }
+  });
 });

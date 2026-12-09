@@ -42,6 +42,7 @@ public class JwtService {
         Map<String, Object> claims = new LinkedHashMap<>();
         claims.put("email", principal.getEmail());
         claims.put("role", principal.getRole().name());
+        claims.put("ver", principal.getTokenVersion());
         if (principal.getDepartmentId() != null) {
             claims.put("departmentId", principal.getDepartmentId().toString());
         }

@@ -9,6 +9,8 @@ import {
   Clock,
   AlertCircle,
   Loader2,
+  MailCheck,
+  RefreshCw,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { ticketsApi } from '../api/endpoints';
@@ -35,8 +37,18 @@ const COMMON_LOCATIONS = [
 ];
 
 export const NewTicketView: React.FC = () => {
-  const { categories, departments, showFlash, refreshSummary } = useApp();
+  const {
+    currentUser,
+    categories,
+    departments,
+    showFlash,
+    refreshSummary,
+    refreshProfile,
+    resendVerificationEmail,
+  } = useApp();
   const navigate = useNavigate();
+
+  const isEmailUnverified = currentUser?.emailVerified === false;
 
   const [categoryId, setCategoryId] = useState<string>(categories[0]?.id || '');
   const [location, setLocation] = useState<string>('');
@@ -47,6 +59,8 @@ export const NewTicketView: React.FC = () => {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [resendingVerification, setResendingVerification] = useState(false);
+  const [refreshingProfile, setRefreshingProfile] = useState(false);
 
   useEffect(() => {
     if (!categoryId && categories.length > 0) {
@@ -80,9 +94,44 @@ export const NewTicketView: React.FC = () => {
     return Object.keys(err).length === 0;
   };
 
+  const handleResendVerification = async () => {
+    setResendingVerification(true);
+    try {
+      await resendVerificationEmail(currentUser?.email);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setSubmitError(err.message);
+      } else {
+        setSubmitError('Unable to resend verification email right now.');
+      }
+    } finally {
+      setResendingVerification(false);
+    }
+  };
+
+  const handleRefreshStatus = async () => {
+    setRefreshingProfile(true);
+    try {
+      const updated = await refreshProfile?.();
+      if (updated?.emailVerified) {
+        showFlash('success', 'Email verified! You can now submit your campus report.');
+      } else {
+        showFlash('error', 'Your email address is still waiting for verification.');
+      }
+    } finally {
+      setRefreshingProfile(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitError(null);
+    if (isEmailUnverified) {
+      setSubmitError(
+        'Please verify your email address before submitting a campus report. Check your inbox for the verification link.'
+      );
+      return;
+    }
     if (!validate() || !selectedCategory) return;
 
     setSubmitting(true);
@@ -136,6 +185,40 @@ export const NewTicketView: React.FC = () => {
           <span>Cancel</span>
         </button>
       </div>
+
+      {isEmailUnverified && (
+        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <MailCheck className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+            <div>
+              <p className="font-bold text-amber-950">Verify your email address before submitting</p>
+              <p className="text-amber-800 mt-0.5">
+                We require verified email ownership for <strong>{currentUser?.email}</strong> before creating campus reports.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleResendVerification}
+              disabled={resendingVerification}
+              className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-bold text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              {resendingVerification && <Loader2 className="w-3 h-3 animate-spin" />}
+              <span>{resendingVerification ? 'Sending…' : 'Resend Verification Email'}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleRefreshStatus}
+              disabled={refreshingProfile}
+              className="px-3 py-1.5 rounded-xl border border-amber-300 bg-white hover:bg-amber-100/60 text-amber-900 font-bold text-[11px] inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RefreshCw className={`w-3 h-3 ${refreshingProfile ? 'animate-spin' : ''}`} />
+              <span>Refresh Status</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {submitError && (
         <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium flex items-center gap-2">
@@ -371,7 +454,7 @@ export const NewTicketView: React.FC = () => {
           </button>
           <button
             type="submit"
-            disabled={submitting}
+            disabled={submitting || isEmailUnverified}
             className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-bold shadow-md shadow-blue-500/20 active:scale-98 transition-all cursor-pointer"
           >
             {submitting ? (

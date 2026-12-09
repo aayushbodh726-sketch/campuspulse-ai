@@ -70,15 +70,10 @@ public class AnalyticsService {
         if (principal.getRole() == UserRole.STUDENT) {
             throw new AccessDeniedException("Analytics are only available to staff and administrators");
         }
-        if (principal.getRole() == UserRole.STAFF && principal.getDepartmentId() == null) {
-            throw new AccessDeniedException("Staff analytics require an assigned department");
-        }
 
         List<CampusTicket> allTickets = ticketRepository.findAllByOrderByCreatedAtDesc();
         List<CampusTicket> scopedTickets = allTickets.stream()
                 .filter(ticket -> includeDemo || !ticket.isDemo())
-                .filter(ticket -> principal.getRole() == UserRole.ADMIN
-                        || ticket.getDepartment().getId().equals(principal.getDepartmentId()))
                 .toList();
 
         Instant now = Instant.now();
@@ -168,11 +163,7 @@ public class AnalyticsService {
             List<CampusTicket> scopedTickets,
             Instant now
     ) {
-        List<Department> departments = departmentRepository.findAll(Sort.by(Sort.Direction.ASC, "name"))
-                .stream()
-                .filter(dept -> principal.getRole() == UserRole.ADMIN
-                        || dept.getId().equals(principal.getDepartmentId()))
-                .toList();
+        List<Department> departments = departmentRepository.findAll(Sort.by(Sort.Direction.ASC, "name"));
 
         Map<UUID, List<CampusTicket>> byDept = scopedTickets.stream()
                 .collect(Collectors.groupingBy(t -> t.getDepartment().getId()));

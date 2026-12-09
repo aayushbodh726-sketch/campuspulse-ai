@@ -1,20 +1,52 @@
 spring:
   datasource:
-    url: jdbc:h2:mem:campuspulse_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH
+    url: jdbc:h2:mem:campuspulse_test;MODE=PostgreSQL;DATABASE_TO_LOWER=TRUE;DEFAULT_NULL_ORDERING=HIGH;DB_CLOSE_DELAY=-1
     username: sa
     password:
     driver-class-name: org.h2.Driver
   jpa:
     hibernate:
-      ddl-auto: create-drop
+      ddl-auto: validate
   flyway:
-    enabled: false
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+    validate-on-migrate: true
+  mail:
+    host: localhost
+    port: 3025
+    username: campuspulse-test@campuspulse.local
+    password: test-smtp-password
+    properties:
+      mail:
+        smtp:
+          auth: false
+          starttls:
+            enable: false
+            required: false
 
 app:
   cors:
-    allowed-origins: http://localhost:3000
+    allowed-origins: http://localhost:3000,https://aayushbodh726-sketch.github.io
+  frontend:
+    base-url: http://localhost:3000
+  mail:
+    enabled: true
+    from: campuspulse@test.local
+    from-name: CampusPulse AI
+  auth:
+    reset-token-expiration-minutes: 30
+    email-verification-expiration-hours: 24
   jwt:
     secret: dGVzdC1qd3Qtc2VjcmV0LWZvci1qdW5pdC10ZXN0cy1vbmx5LTI1Ni1iaXRz
     expiration-ms: 3600000
+  gemini:
+    api-key: ""
+    model: gemini-4-hydrogen
+    timeout-ms: 5000
   demo:
     seed: false
+  rate-limit:
+    enabled: true
+    auth-per-minute: 200
+    assistant-per-minute: 200

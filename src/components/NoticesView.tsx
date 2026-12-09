@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   AlertCircle,
+  Trash2,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { announcementsApi } from '../api/endpoints';
@@ -29,7 +30,11 @@ export const NoticesView: React.FC = () => {
   const [body, setBody] = useState('');
   const [category, setCategory] = useState('Guidance');
   const [publishing, setPublishing] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [modalError, setModalError] = useState<string | null>(null);
+
+  const canManageNotices = currentUser?.role === 'STAFF' || currentUser?.role === 'ADMIN';
 
   const loadNotices = useCallback(async () => {
     setLoading(true);
@@ -75,6 +80,20 @@ export const NoticesView: React.FC = () => {
     }
   };
 
+  const handleDelete = async (id: string) => {
+    setDeletingId(id);
+    try {
+      await announcementsApi.delete(id);
+      setConfirmDeleteId(null);
+      await loadNotices();
+      showFlash('success', 'Campus notice removed.');
+    } catch (err) {
+      showFlash('error', err instanceof ApiError ? err.message : 'Failed to delete notice.');
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
   const notices = noticePage?.content || [];
   const totalPages = noticePage?.totalPages || 0;
 
@@ -94,7 +113,7 @@ export const NoticesView: React.FC = () => {
           </p>
         </div>
 
-        {currentUser.role === 'ADMIN' && (
+        {canManageNotices && (
           <button
             onClick={() => {
               setModalError(null);
@@ -121,7 +140,7 @@ export const NoticesView: React.FC = () => {
         </div>
       )}
 
-      {/* Modal to add notice (Admin only) */}
+      {/* Modal to add notice (Staff and Admin) */}
       {showAddModal && (
         <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl border border-slate-200 max-w-lg w-full p-6 shadow-2xl">
@@ -139,7 +158,7 @@ export const NoticesView: React.FC = () => {
               </div>
             )}
 
-            <form onSubmit={handleCreate} className="space-y-4">
+            <form onSubmit={handleCreate} noValidate className="space-y-4">
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1">
                   Category
@@ -222,14 +241,46 @@ export const NoticesView: React.FC = () => {
                 <span className="text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 uppercase tracking-wider">
                   {notice.category}
                 </span>
-                <span className="text-xs text-slate-400 flex items-center gap-1">
-                  <Calendar className="w-3.5 h-3.5" />
-                  {new Date(notice.publishedAt).toLocaleDateString(undefined, {
-                    month: 'short',
-                    day: 'numeric',
-                    year: 'numeric',
-                  })}
-                </span>
+                <div className="flex items-center gap-3">
+                  <span className="text-xs text-slate-400 flex items-center gap-1">
+                    <Calendar className="w-3.5 h-3.5" />
+                    {new Date(notice.publishedAt).toLocaleDateString(undefined, {
+                      month: 'short',
+                      day: 'numeric',
+                      year: 'numeric',
+                    })}
+                  </span>
+                  {canManageNotices && (
+                    confirmDeleteId === notice.id ? (
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={deletingId === notice.id}
+                          onClick={() => handleDelete(notice.id)}
+                          className="px-2 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] cursor-pointer"
+                        >
+                          {deletingId === notice.id ? 'Removing…' : 'Confirm'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="px-2 py-1 rounded-lg border border-slate-200 text-[11px] font-semibold text-slate-600 cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(notice.id)}
+                        title="Delete notice"
+                        className="p-1 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50 transition-colors cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )
+                  )}
+                </div>
               </div>
 
               <h3 className="font-display font-extrabold text-base sm:text-lg text-slate-800 mb-2">

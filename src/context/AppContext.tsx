@@ -16,6 +16,7 @@ import {
 } from '../api/client';
 import {
   authApi,
+  MessageResponse,
   notificationsApi,
   referenceApi,
   ticketsApi,
@@ -41,6 +42,8 @@ interface AppContextType {
   login: (email: string, password: string) => Promise<AppUser>;
   register: (fullName: string, email: string, password: string) => Promise<AppUser>;
   logout: () => Promise<void>;
+  refreshProfile: () => Promise<AppUser | null>;
+  resendVerificationEmail: (email?: string) => Promise<MessageResponse>;
   refreshWorkspaceMetadata: () => Promise<void>;
   refreshSummary: () => Promise<void>;
   refreshNotifications: () => Promise<void>;
@@ -169,6 +172,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => clearTimeout(timer);
   }, [flashMessage]);
 
+  const refreshProfile = useCallback(async (): Promise<AppUser | null> => {
+    if (!getStoredToken()) return null;
+    try {
+      const profile = await authApi.me();
+      setCurrentUser(profile);
+      return profile;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const resendVerificationEmail = useCallback(
+    async (email?: string): Promise<MessageResponse> => {
+      const res = await authApi.resendVerification(email);
+      if (res.emailDelivery && !res.emailDelivery.sent) {
+        showFlash('error', res.emailDelivery.message || res.message);
+      } else {
+        showFlash('success', res.message || 'Verification email sent.');
+      }
+      return res;
+    },
+    [showFlash]
+  );
+
   const login = async (email: string, password: string): Promise<AppUser> => {
     const auth = await authApi.login({ email: email.trim(), password });
     setStoredToken(auth.accessToken);
@@ -187,7 +214,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setStoredToken(auth.accessToken);
     setCurrentUser(auth.user);
     await refreshWorkspaceMetadata();
-    showFlash('success', `Account created for ${auth.user.fullName}.`);
+    if (auth.emailDelivery && !auth.emailDelivery.sent) {
+      showFlash(
+        'error',
+        `Account created, but verification email could not be delivered: ${auth.emailDelivery.message}`
+      );
+    } else {
+      showFlash(
+        'success',
+        auth.emailDelivery?.message ||
+          `Account created for ${auth.user.fullName}. Please verify your email address via the link sent to your inbox.`
+      );
+    }
     return auth.user;
   };
 
@@ -233,6 +271,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         login,
         register,
         logout,
+        refreshProfile,
+        resendVerificationEmail,
         refreshWorkspaceMetadata,
         refreshSummary,
         refreshNotifications,
