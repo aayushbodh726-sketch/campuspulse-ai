@@ -25,22 +25,6 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: false
     validate-on-migrate: true
-  mail:
-    host: ${MAIL_HOST:smtp.gmail.com}
-    port: ${MAIL_PORT:587}
-    username: ${MAIL_USERNAME:}
-    password: ${MAIL_PASSWORD:}
-    default-encoding: UTF-8
-    properties:
-      mail:
-        smtp:
-          auth: true
-          starttls:
-            enable: true
-            required: true
-          connectiontimeout: 5000
-          timeout: 10000
-          writetimeout: 10000
 
 management:
   endpoints:
@@ -65,7 +49,8 @@ app:
     base-url: ${FRONTEND_BASE_URL:${APP_URL:http://localhost:3000}}
   mail:
     enabled: ${MAIL_ENABLED:true}
-    from: ${MAIL_FROM:${MAIL_USERNAME:no-reply@campuspulse.ai}}
+    resend-api-key: ${RESEND_API_KEY:}
+    from: ${MAIL_FROM:notifications@campuspulse.in}
     from-name: ${MAIL_FROM_NAME:CampusPulse AI}
   auth:
     reset-token-expiration-minutes: ${PASSWORD_RESET_TOKEN_EXPIRATION_MINUTES:30}
