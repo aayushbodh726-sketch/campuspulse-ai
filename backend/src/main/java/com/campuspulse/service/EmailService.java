@@ -1,26 +1,23 @@
 package com.campuspulse.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import org.springframework.http.MediaType;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
+
+import java.util.List;
+import java.util.Map;
+
 import com.campuspulse.dto.EmailDeliveryOutcome;
 import com.campuspulse.repository.AppUserRepository;
-import jakarta.mail.MessagingException;
-import jakarta.mail.Session;
-import jakarta.mail.internet.InternetAddress;
-import jakarta.mail.internet.MimeMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.mail.MailAuthenticationException;
-import org.springframework.mail.MailException;
-import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.mail.javamail.JavaMailSenderImpl;
-import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.HtmlUtils;
 
-import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -38,9 +35,10 @@ public class EmailService {
     public static final String RESET_SUBJECT =
             "CampusPulse AI \u2014 Reset Your Password";
 
-    private final ObjectProvider<JavaMailSender> mailSenderProvider;
+    private final RestClient resendClient;
     private final AppUserRepository userRepository;
     private final boolean mailEnabled;
+    private final String resendApiKey;
     private final String fromAddress;
     private final String fromName;
     private final String frontendBaseUrl;
@@ -48,26 +46,23 @@ public class EmailService {
     private final long verificationExpirationHours;
 
     public EmailService(
-            ObjectProvider<JavaMailSender> mailSenderProvider,
+            RestClient.Builder restClientBuilder,
             AppUserRepository userRepository,
             @Value("${app.mail.enabled:true}") boolean mailEnabled,
             @Value("${app.mail.from:}") String fromAddress,
-            @Value("${spring.mail.username:}") String mailUsername,
+            @Value("${app.mail.resend-api-key:}") String resendApiKey,
             @Value("${app.mail.from-name:CampusPulse AI}") String fromName,
             @Value("${app.frontend.base-url:http://localhost:3000}") String frontendBaseUrl,
             @Value("${app.auth.reset-token-expiration-minutes:30}") long resetExpirationMinutes,
             @Value("${app.auth.email-verification-expiration-hours:24}") long verificationExpirationHours
     ) {
-        this.mailSenderProvider = mailSenderProvider;
+        this.resendClient = restClientBuilder.build();
         this.userRepository = userRepository;
         this.mailEnabled = mailEnabled;
-        if (fromAddress != null && !fromAddress.isBlank()) {
-            this.fromAddress = fromAddress.trim();
-        } else if (mailUsername != null && !mailUsername.isBlank()) {
-            this.fromAddress = mailUsername.trim();
-        } else {
-            this.fromAddress = "no-reply@campuspulse.ai";
-        }
+        this.resendApiKey = resendApiKey != null ? resendApiKey.trim() : "";
+        this.fromAddress = fromAddress != null && !fromAddress.isBlank()
+                ? fromAddress.trim()
+                : "notifications@campuspulse.in";
         this.fromName = fromName != null && !fromName.isBlank()
                 ? fromName.trim()
                 : "CampusPulse AI";
@@ -171,25 +166,19 @@ public class EmailService {
     private EmailDeliveryOutcome checkMailSenderReadiness() {
         if (!mailEnabled) {
             return EmailDeliveryOutcome.notConfigured(
-                    "Email delivery is currently disabled on the server. Contact your administrator to enable SMTP."
+                    "Email delivery is currently disabled on the server. Contact your administrator."
             );
         }
-        JavaMailSender sender = mailSenderProvider.getIfAvailable();
-        if (sender == null) {
-            log.info("JavaMailSender bean not configured; skipping email dispatch");
+        if (resendApiKey.isBlank()) {
+            log.warn("Resend API key is not configured; email dispatch is unavailable");
             return EmailDeliveryOutcome.notConfigured(
-                    "Email delivery could not run because the SMTP mail service is not configured."
+                    "Email delivery is not configured on the server. Please contact your administrator."
             );
         }
-        if (sender instanceof JavaMailSenderImpl impl) {
-            boolean hasUser = impl.getUsername() != null && !impl.getUsername().isBlank();
-            boolean hasPassword = impl.getPassword() != null && !impl.getPassword().isBlank();
-            if (!hasUser || !hasPassword) {
-                log.info("SMTP credentials (MAIL_USERNAME / MAIL_PASSWORD) not configured; skipping email dispatch");
-                return EmailDeliveryOutcome.notConfigured(
-                        "Email could not be delivered because SMTP credentials (MAIL_USERNAME / MAIL_PASSWORD) are not configured on the server."
-                );
-            }
+        if (fromAddress.isBlank()) {
+            return EmailDeliveryOutcome.notConfigured(
+                    "The CampusPulse sender address is not configured."
+            );
         }
         return null;
     }
@@ -201,37 +190,65 @@ public class EmailService {
             String htmlBody,
             String category
     ) {
-        JavaMailSender sender = mailSenderProvider.getIfAvailable();
-        if (sender == null) {
-            return EmailDeliveryOutcome.notConfigured(
-                    "Email delivery could not run because the SMTP mail service is not configured."
-            );
-        }
+        String sender = fromAddress.contains("<")
+                ? fromAddress
+                : fromName + " <" + fromAddress + ">";
+
+        Map<String, Object> payload = Map.of(
+                "from", sender,
+                "to", List.of(to),
+                "subject", subject,
+                "html", htmlBody,
+                "text", plainText
+        );
 
         try {
-            MimeMessage message = sender.createMimeMessage();
-            if (message == null) {
-                message = new MimeMessage((Session) null);
-            }
-            MimeMessageHelper helper = new MimeMessageHelper(message, true, StandardCharsets.UTF_8.name());
-            helper.setFrom(new InternetAddress(fromAddress, fromName, StandardCharsets.UTF_8.name()));
-            helper.setTo(to);
-            helper.setSubject(subject);
-            helper.setText(plainText, htmlBody);
+            JsonNode response = resendClient.post()
+                    .uri("https://api.resend.com/emails")
+                    .header("Authorization", "Bearer " + resendApiKey)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(payload)
+                    .retrieve()
+                    .body(JsonNode.class);
 
-            sender.send(message);
-            log.info("Dispatched {} email successfully", category);
-            return EmailDeliveryOutcome.delivered("Email sent successfully to " + to + ".");
-        } catch (MailAuthenticationException ex) {
-            log.warn("SMTP authentication failed for {} email: {}", category, ex.getMessage());
-            return EmailDeliveryOutcome.failed(
-                    "Email could not be delivered because the CampusPulse SMTP server rejected authentication. Please notify an administrator."
+            String emailId = response != null ? response.path("id").asText("") : "";
+            if (emailId.isBlank()) {
+                log.warn("Resend did not return an email ID for category {}", category);
+                return EmailDeliveryOutcome.failed(
+                        "The email provider did not confirm the message. Please try again later."
+                );
+            }
+
+            log.info("Resend accepted {} email (provider message ID: {})", category, emailId);
+            return EmailDeliveryOutcome.delivered(
+                    "Email accepted for delivery to " + to + ". Please check your inbox or spam folder."
             );
-        } catch (MailException | MessagingException | UnsupportedEncodingException ex) {
-            log.warn("Failed to deliver {} email: {}", category, ex.getMessage());
+        } catch (RestClientResponseException ex) {
+            int status = ex.getStatusCode().value();
+            log.warn("Resend rejected {} email with HTTP status {}", category, status);
+
+            if (status == 401) {
+                return EmailDeliveryOutcome.failed(
+                        "The email provider rejected the server credentials. Please notify an administrator."
+                );
+            }
+            if (status == 403) {
+                return EmailDeliveryOutcome.failed(
+                        "The email provider has not authorized this sender domain yet. Please contact your administrator."
+                );
+            }
+            if (status == 429) {
+                return EmailDeliveryOutcome.failed(
+                        "The email provider is temporarily rate-limiting requests. Please try again shortly."
+                );
+            }
             return EmailDeliveryOutcome.failed(
-                    "We could not deliver the email to " + to
-                            + ". Please verify the address is typed correctly and can receive external mail, then try again."
+                    "The email provider could not accept the message (HTTP " + status + "). Please try again later."
+            );
+        } catch (Exception ex) {
+            log.warn("Unexpected Resend delivery error for {}: {}", category, ex.getClass().getSimpleName());
+            return EmailDeliveryOutcome.failed(
+                    "The email service is temporarily unavailable. Please try again later."
             );
         }
     }
